@@ -1962,3 +1962,20 @@ button.bk-tr { cursor: pointer; }
 /* the paper portfolios' open trades: a tap shows the two lines under the row */
 .t-labopen .t-labtap { cursor: pointer; } .t-labopen .t-labtap.is-open { background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 10px; }
 @media (max-width: 380px) { .bk-hd, .bk-head { grid-template-columns: minmax(0, 1fr) repeat(var(--bk-n), minmax(52px, 68px)); gap: 4px; } .bk-c { font-size: 13px; } .bk-li { grid-template-columns: 10px minmax(0, 1fr) minmax(40px, 24%) 44px 60px; gap: 6px; } }
+
+/* ---- beatspy.js (build 169): can a rule beat holding the S&P 500? ---- */
+.bs-cur { margin: 4px 0 10px; }
+.bs-cap { margin: 2px 2px 6px; font-size: 13px; color: var(--color-fg-muted); }
+.bs-list { display: grid; margin: 0 0 10px; }
+.bs-row { border-top: 1px solid var(--color-border-line); }
+.bs-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; width: 100%; padding: 10px 6px 10px 2px; font: inherit; color: inherit; background: none; border: 0; text-align: start; cursor: pointer; font-variant-numeric: tabular-nums; }
+.bs-row.open > .bs-head { background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 10px 10px 0 0; }
+.bs-n { font-size: 14.5px; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bs-v { font-size: 15px; font-weight: 800; text-align: end; }
+.bs-t { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--color-fg) 8%, transparent); overflow: hidden; }
+.bs-t i { display: block; height: 100%; border-radius: 3px; background: color-mix(in srgb, var(--color-fg) 38%, transparent); }
+.bs-row.is-spy .bs-t i { background: var(--color-fg); } .bs-row.is-spy .bs-n { font-weight: 800; }
+.bs-s { grid-column: 1 / -1; font-size: 12px; color: var(--color-fg-muted); }
+.bs-detail { padding: 4px 8px 12px; background: color-mix(in srgb, var(--accent) 6%, transparent); border-radius: 0 0 10px 10px; }
+.bs-label { font-size: 13.5px; font-weight: 600; margin: 6px 0 2px; }
+.bs-detail .bk-gv.down { color: var(--av-down); }

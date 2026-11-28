@@ -251,7 +251,7 @@
   // blocks, shown in the page's order; "+" folds a block under its own title (a long table that most visits do not need)
   const TABS = {
     today: [['', ['today']]],
-    portfolio: [['Holdings', ['pfolio', '+portfolio']], ['Plan', ['plan']], ['Taxes', ['ptax', 'petax']], ['26-year test', ['backtest']]],
+    portfolio: [['Holdings', ['pfolio', '+portfolio']], ['Plan', ['plan']], ['Taxes', ['ptax', 'petax']], ['26-year test', ['beatspy', 'backtest']]],
     markets: [['Screener', ['screener']], ['Rankings', ['ranks']], ['Sectors', ['rotboard', '+ranking']]],
     labs: [['Paper portfolios', ['tradelab']], ['Demo', ['trade', 'tradepos', 'tradehist']], ['Progress', ['tradeprog']], ['Log', ['tradelog', 'tradereview']]],
   };
