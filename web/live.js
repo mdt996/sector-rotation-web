@@ -599,8 +599,9 @@
       if (ch && ch.note) ch.note('');
       pickBox.hidden = !hit; if (!hit) return;
       const q = live(), px = q ? q.price : (daily.length ? daily[daily.length - 1].close : null), x = el('button', 'av-pop-x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.addEventListener('click', (e) => { e.stopPropagation(); pickBox.hidden = true; });
-      pickBox.classList.toggle('is-card', !!hit.tr);
+      pickBox.classList.toggle('is-card', !!(hit.tr || hit.shape));
       if (hit.tr) pickBox.replaceChildren(x, tradeCard(hit.tr));   // a buy or sell marker: its card
+      else if (hit.shape) pickBox.replaceChildren(x, shapeCard(hit.shape));   // a wedge, a triangle, a flag: what it is and its record
       else pickBox.replaceChildren(x, el('div', 'av-pop-t', `${hit.kind === 'res' ? 'Resistance' : hit.kind === 'sup' ? 'Support' : 'Level'} ${fmtP(hit.p)}${px ? ' (' + fmtPct(hit.p / px - 1) + ' from the price)' : ''}: ${hit.label}.`));
       const W = main.clientWidth - 62, H = main.clientHeight, at = hit.at || { x: W / 2, y: H / 2 }, pw = pickBox.offsetWidth, ph = pickBox.offsetHeight;
       const top = at.y > H / 2 ? at.y - ph - 14 : at.y + 18;   // above the tap in the lower half, below it in the upper half
@@ -880,6 +881,7 @@
       }
     }
     let geo = null; // trendlines, gaps and wedge on the timeframe shown
+    let shapes = [];   // the wedge or triangle and the flag or pennant the finder names on the chart shown (shapeOf)
     // what a drawn line is, in words: its side when it was drawn, its touches, and what became of it (day: the date of a candle)
     const lineText = (x, day) => {
       const dir = x.m > 0 ? 'rising' : 'falling', ag = x.agree && x.agree.length ? '; today it meets ' + x.agree.join(', ') : '', now = x.kind === 'sup' ? 'support' : 'resistance';
@@ -899,6 +901,54 @@
       if (key !== taKey) { const b = taBars(); taKey = key; taVal = window.SRTA.analyze(b); taBt = window.SRTA.backtest(b); }
       return taVal;
     }
+    // ---- shapes: a wedge or a triangle (ta.js shape) and a flag or a pennant (ta.js flag), with their record (tools/shapes) ----
+    const shDay = (t) => new Date(t * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+    const shMonth = (t) => new Date(t * 1000).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+    function shapeOf(sh, isFlag, tm) {
+      const tAt = (x) => (ch.timeAt ? ch.timeAt(x) : tm(Math.round(x))), val = (L, x) => L.p1 + L.m * (x - L.i), S = { sh, isFlag, frame: frame.k, px: bars.length ? bars[bars.length - 1].close : null };
+      if (isFlag) {
+        const t = sh.t, h = sh.h;
+        S.pts = [{ t: tAt(h), p: val(sh.up, h) }, { t: tAt(t), p: sh.upNow }, { t: tAt(t), p: sh.loNow }, { t: tAt(h), p: val(sh.lo, h) }];
+        S.start = tAt(sh.a); S.top = tAt(h);
+        S.auto = { type: 'shape', name: sh.kind, side: sh.side, pts: S.pts, tag: `${sh.kind} · textbook target ${fmtP(sh.target)}`, full: sh.kind, ref: S };
+      } else {
+        S.apexT = tAt(sh.apex); S.start = tAt(sh.s);
+        S.pts = [{ t: S.start, p: val(sh.up, sh.s) }, { t: S.apexT, p: sh.apexPrice }, { t: S.start, p: val(sh.lo, sh.s) }];
+        S.auto = { type: 'shape', name: sh.kind, side: 0, pts: S.pts, apex: S.pts[1], tag: `${sh.kind} · lines meet ~${shMonth(S.apexT)}`, full: sh.kind, ref: S };
+      }
+      return S;
+    }
+    // the record of such shapes before: tools/shapes/study.js on the research histories (daily and weekly candles), shapedata.js
+    function shapeRecord(S) {
+      const R = window.SR_SHAPES, fk = S.frame === '1W' ? 'W' : S.frame === '1D' ? 'D' : null, kind = S.sh.kind;
+      if (!R || !R.by) return null;
+      if (!fk) return { none: `No record for ${S.frame} charts: the study used daily and weekly candles.` };
+      const g = R.by[`${fk}|${kind}`]; if (!g || !g.n) return { none: `Not seen often enough on past ${fk === 'W' ? 'weekly' : 'daily'} charts to say what followed.` };
+      return { g, fk, R };
+    }
+    function shapeCard(S) {
+      const box = el('div', 'sh-card'), sh = S.sh, q = live(), px = (q && q.price) || S.px, wk = S.frame === '1W' ? 'a weekly close' : S.frame === '1D' ? 'a daily close' : 'a close', name = sh.kind.toLowerCase();
+      box.appendChild(el('div', 'sh-h', `${sh.kind} on the ${S.frame} chart`));
+      if (S.isFlag) {
+        box.appendChild(el('div', 'sh-l', `A ${sh.side > 0 ? 'rise' : 'fall'} of ${Math.round(sh.poleSize * 100)}% in ${sh.poleLen} candles (to ${shDay(S.top)}), then a pause of ${sh.len} that took back ${Math.round(sh.back * 100)}% of it.`));
+        box.appendChild(el('div', 'sh-l', `Breaks up on ${wk} above ${fmtP(sh.upNow)} (${fmtPct(sh.upNow / px - 1)}), down below ${fmtP(sh.loNow)} (${fmtPct(sh.loNow / px - 1)}). The textbook target, the ${sh.side > 0 ? 'rise' : 'fall'} again from the break: about ${fmtP(sh.target)}.`));
+      } else {
+        box.appendChild(el('div', 'sh-l', `Since ${shDay(S.start)}. The two lines meet about ${shDay(S.apexT)} near ${fmtP(sh.apexPrice)}; ${Math.round(sh.progress * 100)}% of the way there.`));
+        box.appendChild(el('div', 'sh-l', `Breaks up on ${wk} above ${fmtP(sh.upNow)} (${fmtPct(sh.upNow / px - 1)}), down below ${fmtP(sh.loNow)} (${fmtPct(sh.loNow / px - 1)}).`));
+      }
+      const rec = shapeRecord(S);
+      if (rec && rec.none) box.appendChild(el('div', 'sh-l sh-rec', rec.none));
+      else if (rec) {
+        const g = rec.g, per = rec.fk === 'W' ? 'weeks' : 'days', p0 = (x) => Math.round(x * 100) + '%', mv = (x) => (x == null ? '—' : (x >= 0 ? '+' : '−') + Math.abs(x * 100).toFixed(1) + '%');
+        const lead = S.isFlag ? `went on ${sh.side > 0 ? 'up' : 'down'} (the way of the pole) ${p0(g.cont)}, turned ${p0(g.rev)}` : `broke up ${p0(g.up)}, down ${p0(g.down)}`;
+        const base = S.isFlag ? `${p0(g.baseCont)} the way of the pole` : `${p0(g.baseUp)} up`;
+        box.appendChild(el('div', 'sh-l sh-rec', `Before: ${g.n.toLocaleString('en-US')} ${name}s on past ${rec.fk === 'W' ? 'weekly' : 'daily'} charts of ${g.assets || rec.R.files} assets ${lead}${g.faded ? `, faded ${p0(g.faded)}` : ''}. The same lines placed on random ${per}: ${base}.`));
+        box.appendChild(el('div', 'sh-l sh-verdict' + (g.edge ? ' is-edge' : ''), g.edge ? g.edgeText : g.note || 'No better than chance: the shape alone did not tell the way out.'));
+        if (g.wait != null) box.appendChild(el('div', 'sh-l sh-muted', `A break came after ${g.wait} ${g.wait === 1 ? per.slice(0, -1) : per} (median). ${rec.R.H[rec.fk]} ${per} after a break ${S.isFlag ? (sh.side > 0 ? 'up' : 'down') : 'up'}, the price: ${mv(S.isFlag ? g.moveCont : g.moveUp)} (median; random copies ${mv(S.isFlag ? g.baseMoveCont : g.baseMoveUp)}).`));
+      }
+      box.appendChild(el('div', 'sh-l sh-muted', 'A shape, not a forecast. Research prices (Yahoo, with dividends) for the record; the chart is eToro\'s.'));
+      return box;
+    }
     function drawTA() {
       setTimeout(drawJump, 50);
       taBox.replaceChildren();   // folds keep their state when the analysis is drawn again (taOpen)
@@ -907,11 +957,15 @@
       taBox.appendChild(el('div', 'ta-h', 'Technical analysis' + (frame.k === '1D' ? '' : ' · daily candles')));
       taBox.appendChild(el('div', 'ta-line', `${A.above200 == null ? 'No 200-day average yet' : (A.above200 ? 'Above' : 'Below') + ' its 200-day average'}, ${A.above50 ? 'above' : 'below'} its 50-day · RSI ${Math.round(A.rsi)} · 5 days ${pc(A.chg5)} · 20 days ${pc(A.chg20)}`));
       if (A.young) taBox.appendChild(el('div', 'ta-line ta-muted', `Young asset: ${A.days} days of history. Levels and signals are read from what exists; its own history test needs about 16 months.`));
+      for (const S of shapes) {   // folded, as everything here: tap to see what the shape is and what such shapes did before
+        const d = taBox.appendChild(el('details', 'ta-rest ta-shape')), k = 'sh' + (S.isFlag ? 'f' : 'w'); d.open = !!taOpen[k]; d.addEventListener('toggle', () => { taOpen[k] = d.open; });
+        d.appendChild(el('summary', '', `${S.sh.kind} on the ${S.frame} chart`)); d.appendChild(shapeCard(S));
+      }
       if (geo && (geo.lines.length || geo.gaps.length)) {
         // folded: the nearest levels below say the same in short; the list is there for who wants every line (audit, 24 Nov 2026)
         const tl = taBox.appendChild(el('details', 'ta-tl ta-rest')); tl.open = !!taOpen.tl; tl.addEventListener('toggle', () => { taOpen.tl = tl.open; });
         tl.appendChild(el('summary', '', `Trendlines and gaps on the ${frame.k} chart (${geo.lines.length + geo.gaps.length})`));
-        if (geo.pattern) tl.appendChild(el('div', 'ta-line', `${geo.pattern}: the two edges converge; a break out of it is one of the tested signals.`));
+        if (geo.pattern && !shapes.some((S) => !S.isFlag)) tl.appendChild(el('div', 'ta-line', `${geo.pattern}: the two edges converge; a break out of it is one of the tested signals.`));   // the shape's own card says it otherwise
         for (const x of geo.lines) { const r = tl.appendChild(el('div', 'ta-tlr ' + (x.kind === 'sup' ? 'is-sup' : 'is-res') + (x.agree && x.agree.length ? ' is-agree' : ''))); r.appendChild(el('span', 'ta-tlp', fmtP(x.now))); r.appendChild(el('span', 'ta-tld', fmtPct(x.now / px - 1))); r.appendChild(el('span', 'ta-tlt', x.text || lineText(x))); }
         for (const g of geo.gaps) { const mid = (g.top + g.bottom) / 2, r = tl.appendChild(el('div', 'ta-tlr ' + (mid < px ? 'is-sup' : 'is-res'))); r.appendChild(el('span', 'ta-tlp', fmtP(mid))); r.appendChild(el('span', 'ta-tld', fmtPct(mid / px - 1))); r.appendChild(el('span', 'ta-tlt', `open gap ${g.dir}, ${fmtP(g.bottom)} to ${fmtP(g.top)}`)); }
       }
@@ -975,7 +1029,7 @@
       const frameChanged = frame !== compareFrame;
       compareFrame = frame; compareKey = '';
       if (compareAsset) { if (frameChanged) loadComparison(); else renderComparison(); }
-      geo = null;
+      geo = null; shapes = [];
       try {
       if (window.SRTA && window.SRTA.geometry && ch.setAuto) {
         const tm = (i) => bars[Math.max(0, Math.min(bars.length - 1, i))].time, A2 = [];
@@ -995,6 +1049,12 @@
           for (const Ln of first) Ln.text = lineText(Ln, day);
           if (first.length || strict.length) geo.lines = strict.concat(first);
           if (window.SRTA.openGaps) geo.gaps = window.SRTA.openGaps(src, 5);
+          // a wedge or triangle (two of the first view's lines closing in) and a flag or pennant (a sharp move, then a pause):
+          // shaded and named on the chart, a card on a tap and under the chart, with what such shapes were followed by before
+          shapes = [];
+          try { const sh = window.SRTA.shape ? window.SRTA.shape(first, src) : null; if (sh && sh.s >= src.length - (frame.show || 160)) shapes.push(shapeOf(sh, false, tm)); } catch (e) { /* no shape */ }   // one that starts on the first view (the record counts the same)
+          try { const fl = window.SRTA.flag ? window.SRTA.flag(src) : null; if (fl) shapes.push(shapeOf(fl, true, tm)); } catch (e) { /* no flag */ }
+          for (const S of shapes) A2.push(S.auto);
           for (const Ln of strict) A2.push(draw(Ln));
           for (const g of geo.gaps) A2.push({ type: 'box', kind: g.bottom >= src[src.length - 1].close ? 'res' : 'sup', full: `gap ${g.dir} of ${day(g.i)}, not filled yet: ${fmtP(g.bottom)} to ${fmtP(g.top)}`, a: { t: tm(g.i), p: g.top }, b: { t: tm(g.i), p: g.bottom } });
         }

@@ -461,6 +461,77 @@
     take(cand[0]); take(cand.find((L) => L.was === 'sup')); take(cand.find((L) => L.was === 'res')); for (const L of cand) take(L);
     return out;
   }
+  // ---- Wedges and triangles (build 172; Matteo, 29 Nov 2026, on bitcoin's weekly chart: "Here I notice this interesting wedge ...
+  // the wedge converges in august 2027 ... price action could be confined in there unless or until it breaks down or up") ----
+  // From the lines a screen shows: a line over the price and a line under it, both still unbroken, closing in on each other. The
+  // shape starts where both lines exist (the later of their first swings); each line must have met the price twice since then;
+  // the meeting point (the apex) lies ahead, no further than one and a half times the shape's length so far. Named by its slopes:
+  // both falling, a falling wedge; both rising, a rising wedge; the top falling and the bottom rising, a triangle; one of them
+  // nearly flat (under 3% over the shape), an ascending or descending triangle. A SHAPE, not a forecast: what such shapes were
+  // followed by is measured apart (tools/shapes) and said next to it.
+  function shapeKind(mu, ml, len, px) {
+    const fu = Math.abs(mu * len / px) < 0.03, fl = Math.abs(ml * len / px) < 0.03;
+    if (fu && !fl && ml > 0) return 'Ascending triangle';
+    if (fl && !fu && mu < 0) return 'Descending triangle';
+    if (mu < 0 && ml < 0) return 'Falling wedge';
+    if (mu > 0 && ml > 0) return 'Rising wedge';
+    if (mu < 0 && ml > 0) return 'Triangle';
+    return null;
+  }
+  function shape(lines, b, at) {
+    const n = b.length; if (!lines || lines.length < 2 || n < 30) return null;
+    const t = at == null ? n - 1 : at, px = b[t].close, val = (L, x) => L.p1 + L.m * (x - L.i);
+    let best = null;
+    for (const U of lines) for (const L of lines) {
+      if (U === L || U.brk >= 0 || L.brk >= 0) continue;
+      const un = val(U, t), ln = val(L, t); if (!(un > px && ln < px && ln > 0)) continue;   // the price between them
+      const s = Math.max(U.i, L.i), len = t - s; if (len < 15) continue;
+      const w0 = val(U, s) - val(L, s), wn = un - ln; if (!(w0 > 0 && wn > 0 && wn < 0.8 * w0)) continue;   // closing in
+      if (!(U.m < L.m)) continue;
+      const xa = s + w0 / (L.m - U.m); if (!(xa > t && xa - t <= 1.5 * len)) continue;   // the apex ahead, not too far
+      const met = (Q) => (Q.pts || []).filter(([x]) => x >= s - 0.05 * len && x <= t).length; if (met(U) < 2 || met(L) < 2) continue;
+      const kind = shapeKind(U.m, L.m, len, px); if (!kind) continue;
+      const sc = (U.score || 0) + (L.score || 0) + 5 * (met(U) + met(L));
+      if (!best || sc > best.sc) best = { kind, up: U, lo: L, s, t, apex: xa, progress: len / (xa - s), w0, wn, pos: (px - ln) / wn, upNow: un, loNow: ln, apexPrice: val(U, xa), sc };
+    }
+    return best;
+  }
+  // ---- Flags and pennants (Matteo, 29 Nov 2026, on bitcoin's weekly chart: "I also displayed a possible bull flag on btc") ----
+  // The textbook shape: a sharp move (the pole: at least 8% and six days' ranges, at least 0.6 of a day's range per candle, 3 to 60
+  // candles), then a short pause that takes back at most half of it, no longer than the pole, between two lines fitted to its highs
+  // and its lows. Flag: the two lines about parallel and flat or leaning against the pole; pennant: closing in. Still in it today
+  // (no close beyond either line by the margin a line's break uses). A SHAPE, not a forecast: its record is measured apart (tools/shapes).
+  function flag(b, P, at) {
+    const n = b.length, t = at == null ? n - 1 : at; if (t < 20) return null;
+    P = P || prep(b.slice(0, t + 1)); const atrAt = (i) => P.atr[i] || P.atr[t] || 0;
+    const fit = (k0, k1, f) => { let sx = 0, sy = 0, sxx = 0, sxy = 0, m = 0; for (let x = k0; x <= k1; x++) { const y = f(x); sx += x; sy += y; sxx += x * x; sxy += x * y; m++; } const d = m * sxx - sx * sx; const sl = d ? (m * sxy - sx * sy) / d : 0; return { m: sl, at: (x) => (sy - sl * sx) / m + sl * x }; };
+    let best = null;
+    for (const side of [1, -1]) {
+      const ext = (i) => side > 0 ? b[i].high : b[i].low, opp = (i) => side > 0 ? b[i].low : b[i].high;
+      for (let h = Math.max(4, t - 60); h <= t - 3; h++) {
+        let ok = true; for (let x = h + 1; x <= t; x++) if (side > 0 ? b[x].high > b[h].high : b[x].low < b[h].low) { ok = false; break; }
+        if (!ok) continue;   // the pole's end is the extreme since then: the pause has not gone past it
+        let a = -1; for (let x = Math.max(0, h - 60); x <= h - 3; x++) if (a < 0 || (side > 0 ? b[x].low < b[a].low : b[x].high > b[a].high)) a = x;
+        if (a < 0) continue; let clean = true; for (let x = a + 1; x < h; x++) if (side > 0 ? b[x].low < b[a].low || b[x].high > b[h].high : b[x].high > b[a].high || b[x].low < b[h].low) { clean = false; break; }
+        if (!clean) continue;   // the pole runs from its lowest point to its highest (rises), or the other way (falls)
+        const p = h - a, k = t - h, pole = Math.abs(ext(h) - opp(a)), r = atrAt(h), px = b[h].close; if (!(r > 0) || k > p || k > 60) continue;
+        if (pole / opp(a) < 0.08 || pole < 6 * r || pole / p < 0.6 * r) continue;
+        let back = 0; for (let x = h + 1; x <= t; x++) back = Math.max(back, side * (ext(h) - opp(x))); if (back > 0.5 * pole) continue;   // takes back at most half
+        const U = fit(h, t, (x) => b[x].high), L = fit(h, t, (x) => b[x].low), w0 = U.at(h) - L.at(h), wn = U.at(t) - L.at(t); if (!(w0 > 0 && wn > 0)) continue;
+        const lean = side * (U.m + L.m) / 2 * k;   // how far the pause moved with the pole (should be little, or against it)
+        if (lean > 0.15 * pole) continue;
+        let inside = 0; for (let x = h; x <= t; x++) if (b[x].close <= U.at(x) * 1.003 && b[x].close >= L.at(x) * 0.997) inside++; if (inside < 0.8 * (k + 1)) continue;
+        const c = b[t].close, thr = Math.min(0.025, Math.max(0.008, 0.6 * atrAt(t) / c)); if (c > U.at(t) * (1 + thr) || c < L.at(t) * (1 - thr)) continue;   // still in it
+        const pen = U.m < 0 && L.m > 0 && wn < 0.7 * w0, kind = (side > 0 ? 'Bull ' : 'Bear ') + (pen ? 'pennant' : 'flag'), sc = pole / r;
+        if (!best || sc > best.sc) {
+          const edge = side > 0 ? U.at(t) : L.at(t);
+          best = { kind, side, a, h, t, len: k, poleLen: p, pole, poleSize: pole / opp(a), back: back / pole, sc,
+            up: { i: h, p1: U.at(h), m: U.m }, lo: { i: h, p1: L.at(h), m: L.m }, upNow: U.at(t), loNow: L.at(t), target: edge + side * pole, pos: (c - L.at(t)) / wn };
+        }
+      }
+    }
+    return best;
+  }
   // the lines of the usual first view (the last 160 candles): what the page lists under the chart
   function trendlines(b, max, levels) { const n = b.length; return trendview(trendpool(b, levels), b, Math.max(0, n - 160), n - 1, max || 4); }
   // Daily candles grouped into weeks (Monday to Friday): the long-term chart and its signals, with no extra request.
@@ -576,7 +647,7 @@
     }
     return out;
   }
-  const API = { prep, scan, analyze, backtest, geometry, trendlines, trendpool, trendview, openGaps, weekly, trades, feats, mscore, mtrades, setModel, FEATS, model: () => MODEL, zonesAt, SIDE, NAME, BULL, BEAR, K, LOOK };
+  const API = { prep, scan, analyze, backtest, geometry, trendlines, trendpool, trendview, shape, shapeKind, flag, openGaps, weekly, trades, feats, mscore, mtrades, setModel, FEATS, model: () => MODEL, zonesAt, SIDE, NAME, BULL, BEAR, K, LOOK };
   root.SRTA = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

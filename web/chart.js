@@ -563,12 +563,31 @@
       }
       return out;
     }
+    // a shape the finder named (live.js: ta.js shape() and flag()): the area between its two lines, from where it starts to where
+    // the lines meet (a wedge or a triangle) or to the last candle (a flag); its name at its start, in the Full view with when the
+    // lines meet. Matteo, 29 Nov 2026: "Here I notice this interesting wedge ... the wedge converges in august 2027".
+    function shapeXY(d) { const P = d.pts.map((q) => [xOf(q.t), yOf(q.p)]); return P.some(([x, y]) => x == null || y == null) ? null : P; }
+    function paintShape(ctx, d, r, hr, WORDS) {
+      const P = shapeXY(d); if (!P) return;
+      ctx.beginPath(); P.forEach(([x, y], k) => (k ? ctx.lineTo(x * hr, y * r) : ctx.moveTo(x * hr, y * r))); ctx.closePath();
+      ctx.fillStyle = d.side > 0 ? 'rgba(31,157,85,0.12)' : d.side < 0 ? 'rgba(214,69,69,0.12)' : 'rgba(139,92,246,0.12)'; ctx.fill();
+      const col = d.side > 0 ? '#1f9d55' : d.side < 0 ? '#d64545' : '#8b5cf6';
+      if (d.apex) { const ax = xOf(d.apex.t), ay = yOf(d.apex.p); if (ax != null && ay != null) { ctx.beginPath(); ctx.arc(ax * hr, ay * r, 3.2 * r, 0, 7); ctx.fillStyle = col; ctx.fill(); } }   // where the lines meet
+      const top = P.reduce((m, q) => (q[1] < m[1] ? q : m), P[0]);
+      ask({ text: WORDS >= 2 && d.tag ? d.tag : d.name, short: d.name, x: P[0][0] + 4, align: 'left', y: Math.min(P[0][1], top[1]) - 9, color: col, pri: 60 });
+    }
+    function inShape(d, x, y) {   // a tap inside the shaded area
+      const P = shapeXY(d); if (!P) return false; let c = false;
+      for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; }
+      return c;
+    }
     function drawShapes(sc) {
       const ctx = sc.context, W = sc.bitmapSize.width, r = sc.verticalPixelRatio, hr = sc.horizontalPixelRatio;
       ctx.font = `${Math.round(10.5 * r)}px Archivo, system-ui, sans-serif`; ctx.lineWidth = Math.max(1, 1.3 * r);
       const WORDS = detail().words;
       if (ind.tl) for (const d of autos.concat(shownLines())) {   // the edges of a wedge or triangle, the trendlines this zoom shows (each runs 40 bars past the last candle) and unfilled gaps
         if (d.type === 'box' && WORDS < 2) continue;   // gaps: in the Full view
+        if (d.type === 'shape') { paintShape(ctx, d, r, hr, WORDS); continue; }   // a wedge, a triangle, a flag: shaded and named wherever trendlines show (Levels, Full)
         const x1 = xOf(d.a.t), y1 = yOf(d.a.p), x2 = xOf(d.b.t), y2 = yOf(d.b.p); if (x1 == null || y1 == null || x2 == null || y2 == null) continue;
         const col = d.kind === 'res' ? '#d64545' : d.kind === 'sup' ? '#1f9d55' : '#8a8f98', xEdge = W / hr;
         const xLast = bars.length ? xOf(bars[bars.length - 1].time) : null, sp = chart.timeScale().options().barSpacing || 6;
@@ -873,6 +892,7 @@
         const x1 = xOf(d.a.t), y1 = yOf(d.a.p), y2 = yOf(d.b.p); if (x1 == null || y1 == null || y2 == null || ev.point.x < x1) continue;
         if (ev.point.y >= Math.min(y1, y2) - 4 && ev.point.y <= Math.max(y1, y2) + 4) hit = { p: (d.a.p + d.b.p) / 2, label: d.full || 'gap', kind: d.kind };
       }
+      if (!hit && ind.tl) for (const d of autos) if (d.type === 'shape' && inShape(d, ev.point.x, ev.point.y)) { hit = { shape: d.ref, p: null, label: d.full, kind: 'shape' }; break; }
       opts.onPick(hit ? { ...hit, at: { x: ev.point.x, y: ev.point.y } } : null);   // where the tap was: the explanation opens beside it
     });
     scale.subscribeVisibleLogicalRangeChange(() => { if (opts.onPan && !dead) opts.onPan(); queueRange(); });
@@ -888,6 +908,7 @@
     root.__future = (ahead) => { const n = bars.length; if (!n) return null; chart.timeScale().setVisibleLogicalRange({ from: n - 30, to: n + (ahead || 40) }); return new Promise((res) => setTimeout(() => res({ slots: future.length, lastBar: bars[n - 1].time, timeRight: chart.timeScale().coordinateToTime(main.clientWidth - 70), sec: frame.sec }), 300)); };   // for the tests: what the axis shows to the right of the last candle
     root.__lines = () => shownLines().map((d) => ({ kind: d.kind, broken: !!d.broken, major: !!d.major, span: d.span, now: d.now, from: d.a.t, to: d.b.t, full: d.full }));   // for the tests: the trendlines this zoom shows
     root.__setView = (k) => setView(k);
+    root.__shapes = () => autos.filter((d) => d.type === 'shape').map((d) => ({ name: d.name, tag: d.tag, side: d.side, xy: shapeXY(d) }));   // for the tests: the named shapes and where they are
     // a logarithmic price scale (Matteo, 22 Nov 2026: "Add logscale on all charts"): equal heights are equal percentage moves.
     // One setting for every chart (markets, labs, the demo account), the "log" button in the corner under the prices, as on
     // TradingView; the other panes (RSI, MACD, a comparison in %) keep their own scale. Drawings follow (priceToCoordinate).
@@ -1058,6 +1079,11 @@ slot, fit: () => { sizeMain(); }, note: (t) => { noteEl.textContent = t || ''; }
       setLevels(l) { levels = Array.isArray(l) ? l : []; redraw(); },
       lw: () => ({ chart, candles }),   // for a chart of something else than an asset (the account's value): its own lines and markers
       setAuto(x) { autos = Array.isArray(x) ? x : []; redraw(); },
+      timeAt(x) {   // the time at candle position x (fractions and the future included: the chart's own slots ahead, then by the frame)
+        const n = bars.length; if (!n) return null; if (x <= 0) return bars[0].time + x * frame.sec;
+        const tA = (i) => (i < n ? bars[i].time : i - n < future.length ? future[i - n] : (future.length ? future[future.length - 1] : bars[n - 1].time) + (i - n - future.length + 1) * frame.sec);
+        const i = Math.floor(x), f = x - i; return f ? tA(i) + f * (tA(i + 1) - tA(i)) : tA(i);
+      },
       setMarks(list) { hostMarks = Array.isArray(list) ? list : []; if (!hostMarkApi && LW().createSeriesMarkers) hostMarkApi = LW().createSeriesMarkers(candles, []); marksKey = ''; drawMarks(); },   // the trades of an account on its chart
       setTrend(fn) { trend = typeof fn === 'function' ? fn : null; trendKey = ''; trendShown = []; redraw(); },   // fn(from, to, max, full): the lines to draw when bars from..to are on screen (full: the Full view)
       view: () => view,

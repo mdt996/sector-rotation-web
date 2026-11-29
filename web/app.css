@@ -2016,3 +2016,12 @@ button.bk-tr { cursor: pointer; }
 .bs-detail { padding: 4px 8px 12px; background: color-mix(in srgb, var(--accent) 6%, transparent); border-radius: 0 0 10px 10px; }
 .bs-label { font-size: 13.5px; font-weight: 600; margin: 6px 0 2px; }
 .bs-detail .bk-gv.down { color: var(--av-down); }
+/* a shape's card (live.js shapeCard): on a tap of the shaded area and folded under the chart */
+.sh-card { display: grid; gap: 5px; font-size: 13px; line-height: 1.4; }
+.sh-h { font-weight: 700; font-size: 14px; }
+.sh-rec { margin-top: 2px; }
+.sh-verdict { font-weight: 600; }
+.sh-verdict.is-edge { color: var(--accent); }
+.sh-muted { color: var(--color-fg-muted); font-size: 12px; }
+.ta-shape > .sh-card { padding: 4px 0 6px 10px; border-left: 3px solid #8b5cf6; margin-top: 4px; }
+

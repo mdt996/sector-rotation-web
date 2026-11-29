@@ -1,2 +1,2 @@
 // What changed in this build of the screens (shown once after an update).
-window.SR_NOTES = {"build": 172, "text": "Full-screen charts with the phone held sideways: the name, time frames and tools on one slim row, the drawing tools as a column of icons over the chart's left edge, so the chart gets almost all the height."};
+window.SR_NOTES = {"build": 173, "text": "Charts name wedges, triangles, flags and pennants: shaded, with where the lines meet; tap one for its break levels and what such shapes did before on 869 assets (none told the way out better than chance)."};
