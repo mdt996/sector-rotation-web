@@ -97,7 +97,10 @@
     async get() { const db = await this.open(); if (!db) return null; return new Promise((res) => { try { const q = db.transaction('s').objectStore('s').get('scan'); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); } catch (e) { res(null); } }); },
     async set(v) { const db = await this.open(); if (!db) return; try { db.transaction('s', 'readwrite').objectStore('s').put(v, 'scan'); } catch (e) { /* not kept: read again next time */ } },
   };
-  const useWide = (j) => { wide = j; packSet = new Set(j.packs || []); allMemo = null; };
+  const useWide = (j) => { wide = j; packSet = new Set(j.packs || []); allMemo = null; idxMemo = null; };
+  // the scan's assets for the search's instant matches (live.js localSearch): symbol, name, kind and size, nothing else
+  let idxMemo = null;
+  const index = () => { if (!wide || !wide.rows) return []; if (!idxMemo) idxMemo = wide.rows.filter((r) => r.id > 0 && r.s).map((r) => ({ id: +r.id, s: String(r.s), n: String(r.n || ''), cls: r.cls || '', cap: r.cap > 0 && r.cap < 2e13 ? r.cap : 0 })); return idxMemo; };
   let warm = SDB.get().then((j) => { if (j && j.rows && !wide) { useWide(j); SRApp.renderDraw('screener'); SRApp.renderDraw('ranks'); SRApp.renderDraw('today'); } }).catch(() => {});
   async function loadWide(force) {
     if (wideBusy || !window.SRSync || !window.SRSync.getFile || (!force && Date.now() - wideAt < 20 * 60e3)) return;
@@ -874,5 +877,5 @@
   const showSector = (sym) => { const sec = SECTOR[sym]; if (!sec) return false; Object.assign(F, { sec, cls: F.cls === 'Stocks' ? 'Stocks' : '' }); shown = 60; hlId = null; allMemo = null; saveF();
     if (document.body.classList.contains('sheet-open') && window.SRLive && SRLive.close) SRLive.close();
     if (window.appGo) window.appGo('screener'); SRApp.renderDraw('screener'); return true; };
-  window.SRScreen = { showSector, sectorOf: (sym) => SECTOR[sym] || null, sectorsToday, _lite: lite, spark: (id) => { const r = all().find((x) => +x.id === +id); return r && r.k && r.k.length >= 8 ? { v: [...r.k].map((ch) => B64.indexOf(ch)).filter((q) => q >= 0), c60: r.c60 } : null; }, watch: { list: starred, has: isStar, toggle: toggleStar, button: starButton }, closeSheet, sheet: openSheet, deckCard, fin: finOf, finRanks, ma: maOf, maRanks, dv: dvRankOf, dvRanks, dvSay, showRank, topOf, openRank, prepare, known, dayMove, scanMade: () => (wide ? wide.made : null), packs: () => packSet, rows, all, load, open, SHORT, top, loadWide, filters: F, odds: oddsText, count: () => all().length, record: () => (wide ? wide.record : null), loadPractice, practice: () => prac, review: () => review, audit: () => audit, vmSilent, demoWatch, demo: () => ({ p: demo, at: demoAt, err: demoErr, hist, curve }) };
+  window.SRScreen = { index, showSector, sectorOf: (sym) => SECTOR[sym] || null, sectorsToday, _lite: lite, spark: (id) => { const r = all().find((x) => +x.id === +id); return r && r.k && r.k.length >= 8 ? { v: [...r.k].map((ch) => B64.indexOf(ch)).filter((q) => q >= 0), c60: r.c60 } : null; }, watch: { list: starred, has: isStar, toggle: toggleStar, button: starButton }, closeSheet, sheet: openSheet, deckCard, fin: finOf, finRanks, ma: maOf, maRanks, dv: dvRankOf, dvRanks, dvSay, showRank, topOf, openRank, prepare, known, dayMove, scanMade: () => (wide ? wide.made : null), packs: () => packSet, rows, all, load, open, SHORT, top, loadWide, filters: F, odds: oddsText, count: () => all().length, record: () => (wide ? wide.record : null), loadPractice, practice: () => prac, review: () => review, audit: () => audit, vmSilent, demoWatch, demo: () => ({ p: demo, at: demoAt, err: demoErr, hist, curve }) };
 })();

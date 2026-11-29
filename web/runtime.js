@@ -527,6 +527,8 @@
   // fund history always completes and the screen keeps room. A 429 answer pauses the queue (4, 8, 16, 32 s) and the same
   // request is sent again: a chart waits instead of failing.
   const EQ = { q: [], run: 0, sent: [], pauseUntil: 0, strikes: 0, strikeAt: 0, timer: null, log: [] };
+  // Build 174 (Matteo, 29 Nov 2026: "Sometimes the search is not fast"): the search's reads are prio 2.45, ahead of the chart of the asset
+  // just left (2.4), with the same four reads a minute kept for them.
   // Build 151 (Matteo, 26 Nov 2026: "sometimes it takes too long to load"): the chart of the asset the user has just opened is
   // prio 2.4. It goes before every other read of the screen (only the account's own reading, 2.5, is ahead), and four reads a
   // minute are kept for it alone (116), so a busy first minute after launch does not make the chart wait for the window to turn.
@@ -539,7 +541,7 @@
     while (EQ.q.length && EQ.run < 4) {
       const now = Date.now(); EQ.sent = EQ.sent.filter((t) => now - t < 60000);
       let k = 0; for (let i = 1; i < EQ.q.length; i++) if (EQ.q[i].prio > EQ.q[k].prio) k = i;   // what the screen waits for first, then in order of arrival
-      const cap = EQ.q[k].prio === 2.4 ? CAP_OPEN : EQ.q[k].prio >= 2 ? CAP_SCREEN : EQ.q[k].prio >= 1.5 ? 92 : EQ.q[k].prio >= 1 ? 60 : 48, wait = Math.max(EQ.pauseUntil - now, EQ.sent.length >= cap ? 60000 - (now - EQ.sent[EQ.sent.length - cap]) + 30 : 0);
+      const cap = EQ.q[k].prio >= 2.4 && EQ.q[k].prio < 2.5 ? CAP_OPEN : EQ.q[k].prio >= 2 ? CAP_SCREEN : EQ.q[k].prio >= 1.5 ? 92 : EQ.q[k].prio >= 1 ? 60 : 48, wait = Math.max(EQ.pauseUntil - now, EQ.sent.length >= cap ? 60000 - (now - EQ.sent[EQ.sent.length - cap]) + 30 : 0);
       if (wait > 0) { EQ.timer = setTimeout(pump, Math.min(wait, 4000)); return; }
       const job = EQ.q.splice(k, 1)[0]; job.sentAt = now;
       EQ.run++; EQ.sent.push(now);

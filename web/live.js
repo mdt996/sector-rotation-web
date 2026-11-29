@@ -1201,26 +1201,47 @@
   // ---- search over every eToro asset ------------------------------------------------
   const FIELDS = 'instrumentId,displayname,internalSymbolFull,currentRate,dailyPriceChange,instrumentType,internalExchangeName,popularityUniques7Day';
   const variant = (s) => /\.(RTH|24-7)$/i.test(s);
-  async function search(q) {
+  // eToro's three searches (by name, by symbol, the exact European listings), ahead of every other read of the screen (prio 2.45:
+  // the asset page just left may still have candles queued at 2.4), each answer shown as it arrives rather than after the slowest
+  async function search(q, onPart) {
     const base = `/api/v1/market-data/search?fields=${FIELDS}&pageSize=15&sort=-popularityUniques7Day&`;
     const Q = q.toUpperCase().replace(/[^A-Z0-9.\-]/g, '');
-    const tries = [getJSON(base + 'displayname=' + encodeURIComponent(q)).catch(() => null)];
+    const tries = [['items', base + 'displayname=' + encodeURIComponent(q)]];
     if (Q) {
-      tries.push(getJSON(base + 'internalSymbolFull=' + encodeURIComponent(Q)).catch(() => null));
+      tries.push(['items', base + 'internalSymbolFull=' + encodeURIComponent(Q)]);
       // European listings (e.g. SEC0.DE, VUAA.L) are found by their exact symbol
       const syms = Q.includes('.') ? [Q] : [Q, Q + '.L', Q + '.DE', Q + '.MI', Q + '.PA', Q + '.AS'];
-      tries.push(getJSON('/api/v2/market-data/instruments?symbols=' + syms.join(',')).catch(() => null));
+      tries.push(['results', '/api/v2/market-data/instruments?symbols=' + syms.join(',')]);
     }
-    const [byName, bySym, exact] = await Promise.all(tries);
     const out = new Map();
-    const add = (o) => { if (o.id && !out.has(o.id)) out.set(o.id, o); };
-    for (const j of [bySym, byName]) for (const it of (j && j.items) || []) {
-      const prevC = it.currentRate > 0 && it.dailyPriceChange != null ? it.currentRate / (1 + it.dailyPriceChange / 100) : null;
-      add({ id: it.instrumentId, symbol: it.internalSymbolFull, name: it.displayname, exchange: it.internalExchangeName, type: it.instrumentType, rate: it.currentRate, prev: prevC, pop: it.popularityUniques7Day || 0 });
-    }
-    for (const it of (exact && exact.results) || []) add({ id: it.instrumentId, symbol: it.symbol, name: it.displayName, exchange: '', type: it.type, rate: null, prev: null, pop: 0 });
-    const rank = (o) => (o.symbol === Q ? 0 : o.symbol.split('.')[0] === Q ? 1 : o.symbol.startsWith(Q) ? 2 : o.name.toUpperCase().startsWith(q.toUpperCase()) ? 3 : 4) + (variant(o.symbol) ? 0.5 : 0);
-    return [...out.values()].sort((a, b) => rank(a) - rank(b) || b.pop - a.pop).slice(0, 20);
+    const add = (o) => { if (o.id && (!out.has(o.id) || (out.get(o.id).weak && !o.weak))) out.set(o.id, o); };
+    const take = (kind, j) => {
+      if (kind === 'items') for (const it of (j && j.items) || []) {
+        const prevC = it.currentRate > 0 && it.dailyPriceChange != null ? it.currentRate / (1 + it.dailyPriceChange / 100) : null;
+        add({ id: it.instrumentId, symbol: it.internalSymbolFull, name: it.displayname, exchange: it.internalExchangeName, type: it.instrumentType, rate: it.currentRate, prev: prevC, pop: it.popularityUniques7Day || 0 });
+      } else for (const it of (j && j.results) || []) add({ id: it.instrumentId, symbol: it.symbol, name: it.displayName, exchange: '', type: it.type, rate: null, prev: null, pop: 0, weak: true });
+    };
+    let answered = 0;
+    await Promise.all(tries.map(([kind, path]) => getJSON(path, 2.45).then((j) => { answered++; take(kind, j); }, () => null).then(() => { if (onPart) onPart(rankFound(q, [...out.values()]), answered); })));
+    if (!answered) throw new Error('eToro did not answer');
+    return rankFound(q, [...out.values()]);
+  }
+  const rankFound = (q, items) => {
+    const Q = q.toUpperCase().replace(/[^A-Z0-9.\-]/g, ''), U = q.toUpperCase().trim();
+    const rank = (o) => { const S = String(o.symbol || '').toUpperCase(), N = String(o.name || '').toUpperCase(); return (S === Q ? 0 : S.split('.')[0] === Q ? 1 : S.startsWith(Q) ? 2 : N.startsWith(U) ? 3 : N.includes(' ' + U) ? 3.5 : 4) + (variant(S) ? 0.5 : 0); };
+    return items.map((o) => [rank(o), o]).sort((a, b) => a[0] - b[0] || (b[1].pop || 0) - (a[1].pop || 0) || (b[1].cap || 0) - (a[1].cap || 0)).slice(0, 20).map(([, o]) => o);
+  };
+  // instant matches from what the phone already has: your recent assets and last night's scan of eToro's assets (symbol and name),
+  // shown the moment you type, while eToro's own search answers (Matteo, 29 Nov 2026: "Sometimes the search is not fast, you
+  // should check that": a typed NVDA kept the dimmed Recent list until eToro's slowest search came back)
+  function localSearch(q) {
+    const Q = q.toUpperCase().replace(/[^A-Z0-9.\-]/g, ''), U = q.toUpperCase().trim(); if (!U) return [];
+    const out = new Map(), add = (o) => { if (o.id > 0 && !out.has(o.id)) out.set(o.id, o); };
+    const hit = (S, N) => (Q && (S.startsWith(Q) || S.split('.')[0] === Q)) || N.startsWith(U) || N.includes(' ' + U);
+    for (const r of lsGet('sr.recent', [])) if (hit(String(r.symbol || '').toUpperCase(), String(r.name || '').toUpperCase())) add({ ...r, prev: null, pop: 0, cap: 0 });
+    const X = window.SRScreen && window.SRScreen.index ? window.SRScreen.index() : [];
+    for (const r of X) if (hit(r.s.toUpperCase(), r.n.toUpperCase())) add({ id: r.id, symbol: r.s, name: r.n, exchange: '', type: r.cls, prev: null, pop: 0, cap: r.cap });
+    return rankFound(q, [...out.values()]).slice(0, 8);
   }
 
   const sheet = () => $('search');
@@ -1278,14 +1299,19 @@
   }
   const quotesSeen = new Set();
   ticks.add(() => { for (const id of allIds()) quotesSeen.add(id); if (!sheet() || sheet().hidden) return; paintQuotes(); });
-  function list(title, items) {
+  const prevAsk = new Map();   // id -> the day's change being read: each list repaint while you type does not ask again
+  function list(title, items, note) {
     const box = $('search-results'); box.replaceChildren();
     if (title) box.appendChild(el('div', 'sr-res-h', title));
-    if (!items.length) { box.appendChild(el('div', 'sr-res-none', title ? '' : 'Nothing found on eToro.')); }
+    if (!items.length && !note) { box.appendChild(el('div', 'sr-res-none', title ? '' : 'Nothing found on eToro.')); }
     for (const r of items) box.appendChild(row(r));
+    if (note) box.appendChild(el('div', 'sr-res-none sr-res-wait', note));
     results = items;
     want('search', items.map((r) => r.id));
-    for (const r of items) if (r.prev == null) prevClose(r.id, 1).then((p) => { r.prev = p; paintQuotes(); }).catch(() => {});
+    for (const r of items) if (r.prev == null) {
+      let p = prevAsk.get(r.id); if (!p) { p = prevClose(r.id, 1).catch(() => null); prevAsk.set(r.id, p); setTimeout(() => prevAsk.delete(r.id), 60000); }
+      p.then((v) => { if (v) { r.prev = v; paintQuotes(); } });
+    }
     paintQuotes();
   }
   function listDefault() {
@@ -1302,18 +1328,27 @@
     for (const r of all) prevClose(r.id, 1).then((p) => { r.prev = p; paintQuotes(); }).catch(() => {});
     paintQuotes();
   }
+  const found = new Map();   // a query -> eToro's answer, kept 10 minutes: typing back and forth does not ask again
   function onType() {
     clearTimeout(qTimer);
-    const q = $('search-q').value.trim();
-    if (!q) { if (peekOff()) return; listDefault(); return; }
+    const q = $('search-q').value.trim(), box = $('search-results');
+    if (!q) { ++seq; box.classList.remove('is-loading'); if (peekOff()) return; listDefault(); return; }
     peekOn();
+    const my = ++seq, key = q.toUpperCase(), kept = found.get(key);
+    box.classList.remove('is-loading');
+    if (kept && Date.now() - kept.at < 600000) { list('', kept.items); return; }
+    const local = localSearch(q);
+    list('', local, 'Searching eToro…');   // at once: what the phone knows, then eToro's answers as they come
     qTimer = setTimeout(async () => {
-      const my = ++seq;
-      $('search-results').classList.add('is-loading');
-      try { const r = await search(q); if (my === seq) list('', r); }
-      catch (e) { if (my === seq) $('search-results').replaceChildren(el('div', 'sr-res-none', 'eToro did not answer.')); }
-      finally { if (my === seq) $('search-results').classList.remove('is-loading'); }
-    }, 300);
+      const t0 = Date.now(); let shown = false;
+      const merged = (items) => rankFound(q, [...items, ...local.filter((o) => !items.some((x) => x.id === o.id))]);
+      try {
+        const r = await search(q, (items, n) => { if (my !== seq || !n) return; list('', merged(items), 'Searching eToro…'); if (!shown && window.SRSpeed) window.SRSpeed.mark('search', Date.now() - t0); shown = true; });
+        const all = r.length ? merged(r) : local;
+        if (r.length) { found.set(key, { at: Date.now(), items: all }); if (found.size > 60) found.delete(found.keys().next().value); }
+        if (my === seq) list('', all);
+      } catch (e) { if (my === seq) list('', local, local.length ? 'eToro did not answer: these are from the phone\'s own list.' : 'eToro did not answer.'); }
+    }, 200);
   }
 
   // ---- your holdings, live -------------------------------------------------------------

@@ -18,6 +18,7 @@
     const tabs = Object.keys(S).filter((k) => k.startsWith('tab:'));
     if (tabs.length) line('Changing tab', tabs.map((k) => `${k.slice(4)} ${sec(med(many(k)))}`).join(' · '));
     const as = S.asset || []; if (as.length) { const q = as.filter((x) => x[2] === 1).length; line('Asset page, until its chart shows', `${sec(med(as.map((x) => x[1])))} usually, slowest ${sec(Math.max(...as.map((x) => x[1])))}; ${q} of the last ${as.length} opened at once from this phone`); }
+    const se = many('search'); if (se.length) line('Search, until eToro\'s first results show', `${sec(med(se))} usually, slowest ${sec(Math.max(...se))} (last ${se.length}; the phone's own matches show at once)`);
     const L = window.SRApp && SRApp.etoroLog ? SRApp.etoroLog() : [], now = Date.now(), m1 = L.filter((x) => now - x.at < 60000), h1 = L.filter((x) => now - x.at < 3600e3);
     if (L.length) {
       line('eToro, last minute', `${m1.length} requests from this phone (eToro allows 120 a minute for all your devices together)`);

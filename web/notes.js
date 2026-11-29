@@ -1,2 +1,2 @@
 // What changed in this build of the screens (shown once after an update).
-window.SR_NOTES = {"build": 173, "text": "Charts name wedges, triangles, flags and pennants: shaded, with where the lines meet; tap one for its break levels and what such shapes did before on 869 assets (none told the way out better than chance)."};
+window.SR_NOTES = {"build": 174, "text": "Search: the phone's own matches show the moment you type (from last night's list of eToro's assets), eToro's answers are added as each arrives, and the search goes ahead of other reads."};
