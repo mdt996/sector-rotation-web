@@ -18,6 +18,7 @@
     measure: '<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>',
     fib: '<path d="M3 5h18M3 10h18M3 14h18M3 19h18"/><path d="M5 19L19 5" stroke-dasharray="2 2"/>',
     trend: '<path d="M4 18L20 6"/><circle cx="4" cy="18" r="2"/><circle cx="20" cy="6" r="2"/>',
+    pen: '<path d="M3 16c2.5-5 4.5-6 6.5-2.5s3.5 4 5.5.5 3.5-5.5 6-3.5"/>',
     hline: '<path d="M3 12h18"/><circle cx="12" cy="12" r="2"/>',
     ind: '<path d="M3 17l5-6 4 3 4-7 5 5"/>',
     undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
@@ -135,7 +136,7 @@
     const bCursor = btn('cursor', 'Move and zoom'), bMeasure = btn('measure', 'Measure'), bDraw = btn('draw', 'Draw a line or a zone'); bDraw.setAttribute('aria-expanded', 'false');
     const drawBar = root.appendChild(el('div', 'ch-drawbar')); drawBar.hidden = true; drawBar.setAttribute('role', 'toolbar'); drawBar.setAttribute('aria-label', 'Drawing tools');
     const dbtn = (k, label, title) => { const b = drawBar.appendChild(el('button', 'ch-dbtn')); b.type = 'button'; b.dataset.k = k; b.title = title; b.innerHTML = svg(ICON[k]); b.appendChild(el('span', '', label)); b.setAttribute('aria-pressed', 'false'); return b; };
-    dbtn('trend', 'Trend', 'Trend line'); dbtn('ray', 'Ray', 'A line that runs on past its second point'); dbtn('hline', 'Level', 'Horizontal line at a price'); dbtn('vline', 'Date', 'Vertical line on a day'); dbtn('rect', 'Zone', 'A zone between two prices and two days'); dbtn('fib', 'Fibonacci', 'Fibonacci retracement');
+    dbtn('trend', 'Trend', 'Trend line'); dbtn('pen', 'Pen', 'Draw freehand, like with a pen'); dbtn('ray', 'Ray', 'A line that runs on past its second point'); dbtn('hline', 'Level', 'Horizontal line at a price'); dbtn('vline', 'Date', 'Vertical line on a day'); dbtn('rect', 'Zone', 'A zone between two prices and two days'); dbtn('fib', 'Fibonacci', 'Fibonacci retracement');
     tools.appendChild(el('span', 'ch-sep'));
     const bCompare = opts.onCompare ? btn('compare', 'Compare assets') : null;
     if (bCompare) { bCompare.addEventListener('click', opts.onCompare); bCompare.setAttribute('aria-expanded', 'false'); }
@@ -627,6 +628,11 @@
       for (const [d, i] of all) {
         const col = d.color || DCOL[0], on = i === sel, x1 = xOf(d.a.t), y1 = yOf(d.a.p), x2 = d.b ? xOf(d.b.t) : null, y2 = d.b ? yOf(d.b.p) : null;
         ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = Math.max(1, (on ? 2.2 : 1.5) * r); ctx.setLineDash(d.dash ? [7 * hr, 5 * hr] : []);
+        if (d.type === 'pen') {   // freehand (build 171): the stroke's points, kept as days and prices, so it follows the zoom and the scroll
+          ctx.lineWidth = Math.max(1, (on ? 2.8 : 2.2) * r); ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.beginPath(); let started = false;
+          for (const q of d.pts || []) { const x = xOf(q.t), y = yOf(q.p); if (x == null || y == null) { started = false; continue; } if (!started) { ctx.moveTo(x * hr, y * r); started = true; } else ctx.lineTo(x * hr, y * r); }
+          ctx.stroke(); ctx.setLineDash([]); ctx.lineJoin = 'miter'; ctx.lineCap = 'butt'; continue;
+        }
         if (d.type === 'hline') { if (y1 == null) continue; ctx.beginPath(); ctx.moveTo(0, y1 * r); ctx.lineTo(W, y1 * r); ctx.stroke(); ctx.setLineDash([]); ask({ text: fmtP(d.a.p), x: W / hr - 4, align: 'right', y: y1 - 8, color: col, bg: true, pri: 90, must: true }); }
         else if (d.type === 'vline') { if (x1 == null) continue; ctx.beginPath(); ctx.moveTo(x1 * hr, 0); ctx.lineTo(x1 * hr, H * r); ctx.stroke(); ctx.setLineDash([]); ask({ text: dayText(d.a.t), x: x1 + 4, y: 26, color: col, bg: true, pri: 90, must: true }); }
         else if ((d.type === 'trend' || d.type === 'ray') && x1 != null && y1 != null && x2 != null && y2 != null) {
@@ -691,7 +697,7 @@
     // its ends get grips set below them (the finger holds the knob, the point stays in view), its body moves the whole of it, and a
     // bar offers a parallel copy, a colour, dashes and delete. Everything is undone step by step (hist).
     const LIFT = 56, ONE = { hline: 1, vline: 1 };
-    const HINTS = { measure: 'Tap the start, then the end.', fib: 'Tap a low, then a high (or a high, then a low).', trend: 'Tap the start, then the end.', ray: 'Tap the start, then a second point: the line runs on past it.', rect: 'Tap one corner, then the opposite one.', hline: 'Tap the price for the line.', vline: 'Tap the day for the line.' };
+    const HINTS = { pen: 'Draw with your finger or the mouse. Tap Pen again to stop.', measure: 'Tap the start, then the end.', fib: 'Tap a low, then a high (or a high, then a low).', trend: 'Tap the start, then the end.', ray: 'Tap the start, then a second point: the line runs on past it.', rect: 'Tap one corner, then the opposite one.', hline: 'Tap the price for the line.', vline: 'Tap the day for the line.' };
     const local = (ev) => { const rc = overlay.getBoundingClientRect(); return { x: ev.clientX - rc.left, y: ev.clientY - rc.top }; };
     const ptXY = (x, y) => { const l = chart.timeScale().coordinateToLogical(x), p = candles.coordinateToPrice(y); if (l == null || p == null) return null; return { t: Math.round(logicalToTime(l)), p }; };
     const lifted = (ev) => { const q = local(ev), up = ev.pointerType === 'mouse' ? 0 : LIFT; return { x: q.x, y: Math.max(4, Math.min(paneH - 2, q.y - up)) }; };
@@ -731,12 +737,14 @@
     function gripsOf(d) {   // the points that can be dragged, in CSS px
       if (d.type === 'hline') { const y = yOf(d.a.p); return y == null ? [] : [{ k: 'a', x: overlay.clientWidth * 0.5, y }]; }
       if (d.type === 'vline') { const x = xOf(d.a.t); return x == null ? [] : [{ k: 'a', x, y: paneH * 0.5 }]; }
+      if (d.type === 'pen') return [];   // a stroke has no ends to pull: it is moved whole
       const out = []; for (const k of ['a', 'b']) { const x = xOf(d[k].t), y = yOf(d[k].p); if (x != null && y != null) out.push({ k, x, y }); } return out;
     }
     function segDist(px, py, x1, y1, x2, y2, ray) { const dx = x2 - x1, dy = y2 - y1, L = dx * dx + dy * dy; let u = L ? ((px - x1) * dx + (py - y1) * dy) / L : 0; u = ray ? Math.max(0, u) : Math.max(0, Math.min(1, u)); return Math.hypot(px - (x1 + u * dx), py - (y1 + u * dy)); }
     function near(d, x, y) {   // how far a point is from a drawing (CSS px); Infinity when it is off it
       if (d.type === 'hline') { const y1 = yOf(d.a.p); return y1 == null ? Infinity : Math.abs(y - y1); }
       if (d.type === 'vline') { const x1 = xOf(d.a.t); return x1 == null || y > paneH ? Infinity : Math.abs(x - x1); }
+      if (d.type === 'pen') { let best = Infinity, pv = null; for (const q of d.pts || []) { const qx = xOf(q.t), qy = yOf(q.p); if (qx == null || qy == null) { pv = null; continue; } best = Math.min(best, pv ? segDist(x, y, pv[0], pv[1], qx, qy, false) : Math.hypot(x - qx, y - qy)); pv = [qx, qy]; } return best; }
       const x1 = xOf(d.a.t), y1 = yOf(d.a.p), x2 = xOf(d.b.t), y2 = yOf(d.b.p); if (x1 == null || y1 == null || x2 == null || y2 == null) return Infinity;
       if (d.type === 'trend' || d.type === 'ray') return segDist(x, y, x1, y1, x2, y2, d.type === 'ray');
       const l = Math.min(x1, x2), rr = Math.max(x1, x2), t = Math.min(y1, y2), bt = Math.max(y1, y2);
@@ -759,6 +767,7 @@
     overlay.addEventListener('pointerdown', (ev) => {
       const q = local(ev); ev.preventDefault(); try { overlay.setPointerCapture(ev.pointerId); } catch (e) { /* a synthetic event */ }
       downAt = { x: q.x, y: q.y, mouse: ev.pointerType === 'mouse' };
+      if (tool === 'pen') { const pt = ptXY(q.x, q.y); if (!pt) return; draft = { type: 'pen', pts: [pt], a: pt, b: pt, color: lastColor, stage: 'pen', last: [q.x, q.y] }; guide = null; redraw(); return; }
       if (tool !== 'cursor') {
         const L = lifted(ev), pt = ptXY(L.x, L.y); if (!pt) return; guide = { ...L, ...pt };
         if (!draft) { draft = { type: tool, a: pt, b: pt, color: lastColor, stage: ONE[tool] ? 'one' : 'a' }; if (tool === 'measure') { sel = null; measure = null; } }
@@ -779,6 +788,10 @@
     overlay.addEventListener('pointermove', (ev) => {
       if (!downAt) return;
       const q = local(ev);
+      if (tool === 'pen' && draft) {   // a point every 2.5 px moved, 600 at most a stroke
+        if (Math.hypot(q.x - draft.last[0], q.y - draft.last[1]) < 2.5 || draft.pts.length >= 600) return;
+        const pt = ptXY(q.x, Math.max(1, Math.min(paneH - 1, q.y))); if (!pt) return; draft.pts.push(pt); draft.b = pt; draft.last = [q.x, q.y]; redraw(); return;
+      }
       if (tool !== 'cursor' && draft) {
         const L = lifted(ev), pt = ptXY(L.x, L.y); if (!pt) return; guide = { ...L, ...pt };
         if (draft.stage === 'one') draft.a = draft.b = pt;
@@ -801,13 +814,22 @@
         guide = { x, y, ...pt };
       } else {
         const dx = q.x - drag.start.x, dy = q.y - drag.start.y, o = drag.orig;
-        for (const k of ['a', 'b']) if (o[k]) { const x = xOf(o[k].t), y = yOf(o[k].p); if (x == null || y == null) continue; const pt = ptXY(x + (d.type === 'hline' ? 0 : dx), y + (d.type === 'vline' ? 0 : dy)); if (pt) d[k] = { t: d.type === 'hline' ? o[k].t : pt.t, p: d.type === 'vline' ? o[k].p : pt.p }; }
+        if (d.type === 'pen') { d.pts = o.pts.map((z) => { const x = xOf(z.t), y = yOf(z.p), pt = x == null || y == null ? null : ptXY(x + dx, y + dy); return pt || z; }); d.a = d.pts[0]; d.b = d.pts[d.pts.length - 1]; }
+        else for (const k of ['a', 'b']) if (o[k]) { const x = xOf(o[k].t), y = yOf(o[k].p); if (x == null || y == null) continue; const pt = ptXY(x + (d.type === 'hline' ? 0 : dx), y + (d.type === 'vline' ? 0 : dy)); if (pt) d[k] = { t: d.type === 'hline' ? o[k].t : pt.t, p: d.type === 'vline' ? o[k].p : pt.p }; }
       }
       if (c) follow(c);   // the first line of a channel: its parallels come with it
       showRead(); redraw();
     });
     const lift = (ev) => {
       if (!downAt) return; downAt = null;
+      if (tool === 'pen' && draft) {   // the stroke is kept, and the pen stays in the hand for the next one
+        const d = draft; draft = null; if (d.pts.length < 2) { redraw(); return; }
+        // kept light: the points a straight piece adds nothing to are dropped (within 1 px on screen, Douglas-Peucker), prices to 6 figures
+        const xy = d.pts.map((z) => [xOf(z.t), yOf(z.p)]), keep = new Uint8Array(xy.length); keep[0] = keep[xy.length - 1] = 1;
+        const rdp = (i, j) => { let k = -1, m = 1; for (let x = i + 1; x < j; x++) { if (xy[x][0] == null || xy[i][0] == null || xy[j][0] == null) { k = x; break; } const dd = segDist(xy[x][0], xy[x][1], xy[i][0], xy[i][1], xy[j][0], xy[j][1], false); if (dd > m) { m = dd; k = x; } } if (k > 0) { keep[k] = 1; rdp(i, k); rdp(k, j); } };
+        rdp(0, xy.length - 1); const pts = d.pts.filter((z, i) => keep[i]).map((z) => ({ t: z.t, p: +z.p.toPrecision(6) }));
+        snap(); drawings.push({ type: 'pen', pts, a: pts[0], b: pts[pts.length - 1], color: d.color }); save(); redraw(); return;
+      }
       if (tool !== 'cursor' && draft) {
         if (draft.stage === 'one') { finish(); return; }
         if (draft.stage === 'a') { draft.stage = 'wait'; guide = null; hint.textContent = tool === 'rect' ? 'Now tap the opposite corner.' : 'Now tap the other end.'; showRead(); redraw(); return; }
@@ -856,6 +878,7 @@
     scale.subscribeVisibleLogicalRangeChange(() => { if (opts.onPan && !dead) opts.onPan(); queueRange(); });
     // where the drawn trendlines are on screen, 20 px left of the last candle (used by the automated test of "tap a line")
     root.__drawings = () => drawings.length; root.dataset.drawKey = key;
+    root.__hit = (x, y) => hitAt(x, y); root.__select = (i) => select(i);   // for the tests: what a tap at x, y would select, and selecting it
     root.__draw = () => ({ drawings: JSON.parse(JSON.stringify(drawings)), sel, tool, measure: measure ? JSON.parse(JSON.stringify(measure)) : null, draft: draft ? { ...draft } : null, paneH, style, bands: JSON.parse(JSON.stringify(bandsDrawn)),
       xy: (t, p) => ({ x: xOf(t), y: yOf(p) }), pt: (x, y) => ptXY(x, y), grips: () => { const d = typeof sel === 'number' ? drawings[sel] : sel === 'm' ? { ...measure, type: 'trend' } : null; return d ? gripsOf(d).map((g) => ({ ...g, knob: knob(g) })) : []; } });
     root.__marks = () => marks.map((m) => { const x = xOf(m.a.t), y = yOf(m.side > 0 ? m.a.lo : m.a.hi); return x == null || y == null ? null : { x, y: y + (m.side > 0 ? 12 : -12), side: m.side, st: m.st }; }).filter(Boolean);
