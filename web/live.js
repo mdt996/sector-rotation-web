@@ -8,7 +8,7 @@
   const FX = 1; // EURUSD on eToro
 
   // ---- formatting ---------------------------------------------------------------
-  const fmtP = (x) => (x == null || !isFinite(x) ? '—' : x >= 1000 ? d3.format(',.2f')(x) : x >= 1 ? d3.format('.2f')(x) : d3.format('.4~g')(x));
+  const fmtP = (x) => { if (x == null || !isFinite(x)) return '—'; const a = Math.abs(x); return a >= 1000 ? d3.format(',.2f')(x) : a >= 1 ? d3.format('.2f')(x) : d3.format('.4~g')(x); };   // by size, not sign: a chart's axis below zero read "−2e+4"
   const fmtPct = (x) => { if (x == null || !isFinite(x)) return '—'; const s = d3.format('.2%')(Math.abs(x)); return (/^0\.0*%$/.test(s) ? '' : x > 0 ? '+' : '−') + s; };   // no sign on what rounds to zero
   const fmtEur = (x, signed) => { if (x == null || !isFinite(x)) return '—'; const s = d3.format(',.0f')(Math.abs(x)); return (signed && s !== '0' ? (x > 0 ? '+' : '−') : '') + '€' + s; };
   const cls = (x) => (x > 0 ? 'up' : x < 0 ? 'down' : '');
@@ -885,6 +885,10 @@
       const dir = x.m > 0 ? 'rising' : 'falling', ag = x.agree && x.agree.length ? '; today it meets ' + x.agree.join(', ') : '', now = x.kind === 'sup' ? 'support' : 'resistance';
       if (x.edge) return `${x.edge.toLowerCase()} edge: ${dir} ${now} line, ${x.touches} touches${ag}`;
       const was = x.was === 'sup' ? 'support' : 'resistance', t = `${x.touches} touches`;
+      // a line that changed roles (ta.js, build 170): a ceiling until the price broke through, a floor since (or the reverse)
+      const turned = x.flip != null ? `${x.was === 'sup' ? 'a ceiling' : 'a floor'} until ${day ? day(x.flip) : 'the price broke through'}, ${x.was === 'sup' ? 'a floor' : 'a ceiling'} since` : '';
+      if (turned && x.brk < 0) return `${dir} line that changed roles: ${turned}, ${t}${ag}`;
+      if (turned) return `${dir} line that changed roles (${turned}, ${t}), broken${day ? ' on ' + day(x.brk) : ''}${x.cross > 1 ? ', crossed back since' : ''}: now ${now}${x.retest ? `, met again ${x.retest === 1 ? 'once' : x.retest + ' times'} since` : ''}${ag}`;
       if (x.brk >= 0) return `${dir} ${was} line (${t}) broken${day ? ' on ' + day(x.brk) : ''}${x.cross > 1 ? ', crossed back since' : ''}: now ${now}${x.retest ? `, met again ${x.retest === 1 ? 'once' : x.retest + ' times'} since` : ''}${ag}`;
       return `${dir} ${was} line, ${t}${ag}`;
     };

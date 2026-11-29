@@ -388,7 +388,7 @@
         const { b, t } = got, col = L.color || '#787b86';
         if (got.k) {   // moved up or down from what it names: a thin line back to it
           const lx = got.ax < b.x ? b.x : got.ax > b.x + b.w ? b.x + b.w : got.ax; ctx.strokeStyle = col; ctx.globalAlpha = 0.55; ctx.lineWidth = Math.max(1, r * 0.8); ctx.setLineDash([]);
-          ctx.beginPath(); ctx.moveTo(lx * hr, (b.y + (got.k < 0 ? b.h : 0)) * r); ctx.lineTo(Math.min(W - 2, Math.max(2, got.ax)) * hr, L.y * r); ctx.stroke(); ctx.globalAlpha = 1; }
+          ctx.beginPath(); ctx.moveTo(lx * hr, (b.y + (got.k < 0 ? b.h : 0)) * r); ctx.lineTo(Math.min(W - 2, Math.max(2, L.lx != null ? L.lx : got.ax)) * hr, L.y * r); ctx.stroke(); ctx.globalAlpha = 1; }
         if (L.pill) { ctx.fillStyle = L.pill; roundRect(ctx, b.x * hr, b.y * r, b.w * hr, b.h * r, 4 * r); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(t, (b.x + 5) * hr, (b.y + b.h - 4) * r); }
         else { if (L.bg) { ctx.fillStyle = dark() ? 'rgba(22,24,30,0.86)' : 'rgba(255,255,255,0.88)'; roundRect(ctx, b.x * hr, b.y * r, b.w * hr, b.h * r, 3 * r); ctx.fill(); }
           ctx.fillStyle = col; ctx.fillText(t, (b.x + (L.bg ? 5 : 1)) * hr, (b.y + b.h - 4) * r); }
@@ -580,8 +580,11 @@
           if (WORDS >= 1) for (const q of d.pts || []) { const qx = xOf(q.t), qy = yOf(q.p); if (qx == null || qy == null) continue; ctx.beginPath(); ctx.arc(qx * hr, qy * r, 2.6 * r, 0, 7); ctx.fillStyle = col; ctx.fill(); }   // where the price met the line
           ctx.globalAlpha = 1;
           if (d.tag) {   // what the line is and its value today, at its right end (Clean: the value alone)
-            const ye = y1 + (y2 - y1) * (xe - x1) / (x2 - x1), v = priceOf(d.tag), word = String(d.tag).split(' ')[0], short = v ? `${word === 'support' ? 'sup.' : word === 'resistance' ? 'res.' : word} ${v}` : null;
-            ask({ text: WORDS >= 2 ? d.tag : WORDS === 1 ? short || d.tag : v || d.tag, short: WORDS >= 2 ? short : v || null, tiny: v || null, x: xe - 3, align: 'right', y: ye, pill: col, pri: d.agree ? 72 : d.major ? 62 : 56 });
+            // the value written is the line's value at the last candle, so the pill sits on the line THERE (build 170: it sat at the
+            // line's far end, 40 candles on; a steep line is far from today's value there: on bitcoin's weekly chart "80,382.93" was
+            // written where the line was near 49,000); a thin line leads to that point if the pill had to move up or down
+            const today = xLast != null && xLast > x1 && xLast < xEdge - 4, xv = today ? xLast : xe, ye = y1 + (y2 - y1) * (xv - x1) / (x2 - x1), v = priceOf(d.tag), word = String(d.tag).split(' ')[0], short = v ? `${word === 'support' ? 'sup.' : word === 'resistance' ? 'res.' : word} ${v}` : null;
+            ask({ text: WORDS >= 2 ? d.tag : WORDS === 1 ? short || d.tag : v || d.tag, short: WORDS >= 2 ? short : v || null, tiny: v || null, x: xe - 3, align: 'right', y: ye, lx: xv, pill: col, pri: d.agree ? 72 : d.major ? 62 : 56 });
           }
         } else if (d.type === 'box') {
           ctx.fillStyle = 'rgba(138,143,152,0.18)'; ctx.fillRect(x1 * hr, Math.min(y1, y2) * r, (xe - x1) * hr, Math.max(1, Math.abs(y2 - y1) * r));

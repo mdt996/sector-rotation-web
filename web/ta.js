@@ -317,6 +317,24 @@
     const n = b.length; if (n < 40) return [];
     const P = prep(b), t = n - 1, { c, h, l } = P, px = c[t], A = P.atr.map((a, x) => (a > 0 ? a : h[x] - l[x] || c[x] * 0.01));
     const cap = Math.max(10, Math.round(n / 3)), ol = swingOrders(l, n, 1, cap), oh = swingOrders(h, n, -1, cap), out = [];
+    // after the second swing: the closes' side of the line, in runs; a short run between two runs of the other side is absorbed.
+    // Gives null for a line cut through again and again (no line), else its break, crossings, retests and last touch on its own side.
+    function after(side, v, far, at, j, sep, span, tol, thru, touch, pts) {
+      const sideOf = (x) => { const lv = at(x), k = thru(x); return side * (c[x] - lv) < -k * lv ? -1 : side * (c[x] - lv) > k * lv ? 1 : 0; };
+      const minRun = Math.max(3, Math.round(span / 40)), runs = [{ s: 1, from: j + 1, to: j }];
+      for (let x = j + 1; x <= t; x++) { const sd = sideOf(x), r = runs[runs.length - 1]; if (sd && sd !== r.s) runs.push({ s: sd, from: x, to: x }); else r.to = x; }
+      for (let k = 1; k < runs.length - 1; k++) {   // (the run that reaches today always counts: a close beyond the line is a break being made)
+        const r = runs[k]; if (r.to - r.from + 1 >= minRun) continue;
+        runs[k - 1].to = r.to; runs.splice(k, 1); if (k < runs.length && runs[k].s === runs[k - 1].s) { runs[k - 1].to = runs[k].to; runs.splice(k, 1); } k = Math.max(0, k - 1);
+      }
+      const cross = runs.length - 1; if (cross > 2) return null;   // cut through again and again: no line
+      const brk = cross ? runs[1].from : -1; let retest = 0, lastT = j, own = j;
+      for (const r of runs) for (let x = r.from; x <= r.to; x++) {
+        if (r.s > 0 && touch(x) && x - lastT >= sep) { pts.push([x, v[x]]); lastT = x; own = x; }
+        if (r.s < 0 && x > r.from + 1 && Math.abs(far[x] / at(x) - 1) <= tol(x) * 1.5 && x - lastT >= sep) { retest++; lastT = x; }   // a broken line met again from its other side
+      }
+      return { brk, cross, retest, own };
+    }
     for (const side of [1, -1]) {   // 1: a support line under lows; -1: a resistance line over highs
       const v = side > 0 ? l : h, ord = side > 0 ? ol : oh, far = side > 0 ? h : l, piv = [];
       for (let i = 2; i < n - 2; i++) if (ord[i] >= 3) piv.push(i);
@@ -331,22 +349,53 @@
         if (!ok) continue;
         const sep = Math.max(3, Math.round(span / 12)), touch = (x) => ord[x] >= 2 && Math.abs(v[x] / at(x) - 1) <= tol(x) * 1.5, pts = [[i, v[i]], [j, v[j]]];
         { let lastT = i; for (let x = i + sep; x <= j - sep; x++) if (touch(x) && x - lastT >= sep) { pts.push([x, v[x]]); lastT = x; } }
-        // after the second swing: the closes' side of the line, in runs; a short run between two runs of the other side is absorbed
-        const sideOf = (x) => { const lv = at(x), k = thru(x); return side * (c[x] - lv) < -k * lv ? -1 : side * (c[x] - lv) > k * lv ? 1 : 0; };
-        const minRun = Math.max(3, Math.round(span / 40)), runs = [{ s: 1, from: j + 1, to: j }];
-        for (let x = j + 1; x <= t; x++) { const sd = sideOf(x), r = runs[runs.length - 1]; if (sd && sd !== r.s) runs.push({ s: sd, from: x, to: x }); else r.to = x; }
-        for (let k = 1; k < runs.length - 1; k++) {   // (the run that reaches today always counts: a close beyond the line is a break being made)
-          const r = runs[k]; if (r.to - r.from + 1 >= minRun) continue;
-          runs[k - 1].to = r.to; runs.splice(k, 1); if (k < runs.length && runs[k].s === runs[k - 1].s) { runs[k - 1].to = runs[k].to; runs.splice(k, 1); } k = Math.max(0, k - 1);
-        }
-        const cross = runs.length - 1; if (cross > 2) continue;   // cut through again and again: no line
-        const brk = cross ? runs[1].from : -1; let retest = 0, lastT = j, own = j;
-        for (const r of runs) for (let x = r.from; x <= r.to; x++) {
-          if (r.s > 0 && touch(x) && x - lastT >= sep) { pts.push([x, v[x]]); lastT = x; own = x; }
-          if (r.s < 0 && x > r.from + 1 && Math.abs(far[x] / at(x) - 1) <= tol(x) * 1.5 && x - lastT >= sep) { retest++; lastT = x; }   // a broken line met again from its other side
-        }
+        const af = after(side, v, far, at, j, sep, span, tol, thru, touch, pts); if (!af) continue;
         const now = at(t);
-        out.push({ side, kind: now <= px ? 'sup' : 'res', was: side > 0 ? 'sup' : 'res', i, j, p1: v[i], p2: v[j], m, now, span, ordA: ord[i], ordB: ord[j], touches: pts.length, retest, pts, brk, cross, own });
+        out.push({ side, kind: now <= px ? 'sup' : 'res', was: side > 0 ? 'sup' : 'res', i, j, p1: v[i], p2: v[j], m, now, span, ordA: ord[i], ordB: ord[j], touches: pts.length, retest: af.retest, pts, brk: af.brk, cross: af.cross, own: af.own });
+      }
+    }
+    // A line that changed roles (Matteo, 29 Nov 2026, on bitcoin's weekly chart: "You missed the important trendline I drew. You
+    // somehow miss the most crucial trendlines"). His line joined the top of 2024's range (the high of March 2024, met again by the
+    // highs of the summer and of October) to the lows of February, June and November 2026: a ceiling the price broke through in
+    // November 2024 and later came back to stand on. The lines above join two swings of ONE kind, so a line through a high and later
+    // lows could not exist. These join a swing of one kind to a later swing of the other: before the break the price kept to one
+    // side (its swings met the line from there), it crossed once, and after the break it kept to the other side up to the second
+    // swing; from there on it is read like any line (met again, broken, retested). Display only, as all the lines here.
+    for (const side of [1, -1]) {   // 1: a ceiling that became a floor (a high, then lows); -1: a floor that became a ceiling
+      const vA = side > 0 ? h : l, oA = side > 0 ? oh : ol, vB = side > 0 ? l : h, oB = side > 0 ? ol : oh, far = side > 0 ? h : l;
+      const pA = [], pB = []; for (let x = 2; x < n - 2; x++) { if (oA[x] >= 3) pA.push(x); if (oB[x] >= 3) pB.push(x); }
+      for (const i of pA) for (const j of pB) {
+        const span = j - i; if (span < 30) continue;   // a change of roles is read over a long stretch, not a few candles
+        if (Math.min(oA[i], oB[j]) < Math.max(3, Math.round(span * 0.07))) continue;   // swings as large as the line is long
+        const m = (vB[j] - vA[i]) / span, at = (x) => vA[i] + m * (x - i); if (!(at(t) > 0)) continue;
+        const wide = 1 + Math.min(1.5, span / 200), tol = (x) => Math.min(0.015, wide * Math.max(0.004, 0.35 * A[x] / c[x])), thru = (x) => Math.min(0.025, Math.max(0.008, 0.6 * A[x] / c[x]));
+        // between the two swings: the closes on the first side, then on the second, one change (short runs absorbed as after a line)
+        const sideOf = (x) => { const lv = at(x), k = thru(x); return side * (c[x] - lv) < -k * lv ? -1 : side * (c[x] - lv) > k * lv ? 1 : 0; };
+        const minRun = Math.max(3, Math.round(span / 40)), runs = [{ s: -1, from: i + 1, to: i }];
+        for (let x = i + 1; x < j; x++) { const sd = sideOf(x), r = runs[runs.length - 1]; if (sd && sd !== r.s) runs.push({ s: sd, from: x, to: x }); else r.to = x; }
+        for (let k = 1; k < runs.length - 1; k++) { const r = runs[k]; if (r.to - r.from + 1 >= minRun) continue; runs[k - 1].to = r.to; runs.splice(k, 1); if (k < runs.length && runs[k].s === runs[k - 1].s) { runs[k - 1].to = runs[k].to; runs.splice(k, 1); } k = Math.max(0, k - 1); }
+        if (runs.length !== 2 || runs[1].s !== 1) continue;   // exactly one change of side, from the first to the second
+        const flipAt = runs[1].from, sep = Math.max(3, Math.round(span / 12));
+        if (flipAt - i < sep || j - flipAt < sep) continue;   // each role held for a while
+        // the line was respected on both sides: before the change no swing went through it from the first side, after the change
+        // none from the second. The two bars before the change, its own bar and the next are free: a breakout is often tried the
+        // week before (bitcoin's week of 27 Oct 2024 poked 6% over the line and closed under it; it broke out the next week) and
+        // its candle starts on the old side
+        let ok = true;
+        for (let x = i + 1; x < flipAt - 2 && ok; x++) if (side * (vA[x] - at(x)) > tol(x) * at(x)) ok = false;
+        for (let x = flipAt + 2; x < j && ok; x++) if (side * (vB[x] - at(x)) < -tol(x) * at(x)) ok = false;
+        if (!ok) continue;
+        const pts = [[i, vA[i]]];
+        { let lastT = i; for (let x = i + sep; x < flipAt; x++) if (oA[x] >= 2 && Math.abs(vA[x] / at(x) - 1) <= tol(x) * 1.5 && x - lastT >= sep) { pts.push([x, vA[x]]); lastT = x; }
+          lastT = Math.max(flipAt, lastT); for (let x = flipAt + sep; x <= j - sep; x++) if (oB[x] >= 2 && Math.abs(vB[x] / at(x) - 1) <= tol(x) * 1.5 && x - lastT >= sep) { pts.push([x, vB[x]]); lastT = x; } }
+        pts.push([j, vB[j]]);
+        const touch = (x) => oB[x] >= 2 && Math.abs(vB[x] / at(x) - 1) <= tol(x) * 1.5;
+        const af = after(side, vB, far, at, j, sep, span, tol, thru, touch, pts); if (!af) continue;
+        // each role confirmed: met at least twice from the first side before the change, and twice from the second after it (the
+        // second swing and one more, before it or later). Bitcoin's line: three highs in 2024, then the lows of February and June 2026.
+        const before = pts.filter(([x]) => x < flipAt).length; if (before < 2 || pts.length - before < 2) continue;
+        const now = at(t);
+        out.push({ side, kind: now <= px ? 'sup' : 'res', was: side > 0 ? 'sup' : 'res', flip: flipAt, i, j, p1: vA[i], p2: vB[j], m, now, span, ordA: oA[i], ordB: oB[j], touches: pts.length, retest: af.retest, pts, brk: af.brk, cross: af.cross, own: af.own });
       }
     }
     // What a line is worth today, whatever the zoom:
@@ -359,6 +408,7 @@
       { let a = -Infinity, z = Infinity; for (let x = L.i; x <= L.j; x++) { if (h[x] > a) a = h[x]; if (l[x] < z) z = l[x]; } L.flat = Math.abs(L.m) * L.span < 0.12 * (a - z); }   // level on a chart framed on its own span: left to the horizontal levels
       const since = L.brk >= 0 ? t - L.brk : 0, fresh = L.brk >= 0 ? Math.max(0, 1 - since / Math.max(8, 0.35 * L.span)) : 0;
       L.C = L.brk < 0 ? 1 : L.cross === 1 ? 0.4 + 0.5 * fresh + (L.retest ? 0.1 : 0) : 0.2 + 0.2 * fresh;
+      if (L.flip != null) L.C *= 0.75;   // a line that changed roles was crossed once inside its own span: it counts a quarter less than a line never crossed
       const age = ((L.brk >= 0 ? L.brk : t) - L.own) / L.span; L.F = age <= 1 ? 1 : Math.max(0.25, 1 - 0.35 * (age - 1));
       L.T = Math.min(3, L.touches - 2 + L.retest) / 3;
       const half = L.span / 2; L.q = (0.6 * Math.min(1, (Math.min(L.ordA, half) + Math.min(L.ordB, half)) / L.span) + 0.4 * L.T) * L.C * L.F * Math.sqrt(L.R);   // its quality at its own scale
@@ -403,7 +453,9 @@
     // other cases of trendlines which were not drawn because broken, you should fix that." Checked that day on 1,259 assets: of 319
     // major lines broken lately the old code drew 55; a line is never left out for being broken, only for being a second line from
     // the same swing, level on the screen, off the screen, or crossed three times and more, which is no line.)
-    const out = [], take = (L) => { if (L && out.length < (max || 4) && !out.some((q) => q === L || same(q, L)) && out.filter((q) => shares(q, L)).length < (full ? 2 : 1)) out.push(L); };
+    // At most one line that changed roles on a screen (build 170): on 218 assets they were in a third of the views, two or three at
+    // a time on some, crowding out the plain lines a hand draws first; the clearest one stays.
+    const out = [], take = (L) => { if (L && out.length < (max || 4) && !out.some((q) => q === L || same(q, L)) && out.filter((q) => shares(q, L)).length < (full ? 2 : 1) && (L.flip == null || !out.some((q) => q.flip != null))) out.push(L); };
     // the best line; then one drawn under the lows and one drawn over the highs if there are any (the trend's floor and its ceiling,
     // broken or not); then the best of the rest
     take(cand[0]); take(cand.find((L) => L.was === 'sup')); take(cand.find((L) => L.was === 'res')); for (const L of cand) take(L);
