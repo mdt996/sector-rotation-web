@@ -597,16 +597,20 @@
       const ctx = sc.context, W = sc.bitmapSize.width, r = sc.verticalPixelRatio, hr = sc.horizontalPixelRatio;
       ctx.font = `${Math.round(10.5 * r)}px Archivo, system-ui, sans-serif`; ctx.lineWidth = Math.max(1, 1.3 * r);
       const WORDS = detail().words;
+      let srcSaid = srcFrom == null ? '' : 'hidden';
       if (srcFrom != null && view !== 'clean' && bars.length && srcFrom > bars[0].time) {   // where eToro's prices start: before it, Yahoo's (faded)
         const x = xOf(srcFrom), H = sc.bitmapSize.height;
         if (x != null && x > 0 && x * hr < W) {
+          srcSaid = 'drawn';
           ctx.save(); ctx.strokeStyle = dark() ? 'rgba(255,255,255,0.45)' : 'rgba(0,0,0,0.4)'; ctx.setLineDash([4 * hr, 4 * hr]); ctx.lineWidth = Math.max(1, r);
           ctx.beginPath(); ctx.moveTo(x * hr, 0); ctx.lineTo(x * hr, H); ctx.stroke(); ctx.setLineDash([]);
           ctx.font = `${Math.round(10 * r)}px Archivo, system-ui, sans-serif`; ctx.fillStyle = dark() ? 'rgba(255,255,255,0.7)' : 'rgba(0,0,0,0.6)'; ctx.textBaseline = 'bottom';
-          const yT = H - 6 * r, gap = 5 * hr;   // at the foot of the pane: the prices' labels live at the top and right ctx.textAlign = 'right'; ctx.fillText('Yahoo', x * hr - gap, yT); ctx.textAlign = 'left'; ctx.fillText('eToro', x * hr + gap, yT); ctx.textAlign = 'start';
+          // at the foot of the pane: the prices' labels live at the top and right
+          const yT = H - 6 * r, gap = 5 * hr; ctx.textAlign = 'right'; ctx.fillText('Yahoo', x * hr - gap, yT); ctx.textAlign = 'left'; ctx.fillText('eToro', x * hr + gap, yT); ctx.textAlign = 'start';
           ctx.restore();
         }
       }
+      if (root.dataset.src !== srcSaid) root.dataset.src = srcSaid;   // for the checks: the line and its two words drawn, or not
       if (ind.tl) for (const d of autos.concat(shownLines())) {   // the edges of a wedge or triangle, the trendlines this zoom shows (each runs 40 bars past the last candle) and unfilled gaps
         if (d.type === 'box' && WORDS < 2) continue;   // gaps: in the Full view
         if (d.type === 'shape') { paintShape(ctx, d, r, hr, WORDS); continue; }   // a wedge, a triangle, a flag: shaded and named wherever trendlines show (Levels, Full)
