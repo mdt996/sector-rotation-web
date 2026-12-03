@@ -231,12 +231,23 @@
     const styleS = { bars: chart.addSeries(LW().BarSeries, { upColor: up, downColor: down, thinBars: false, priceFormat: pf(), visible: false, priceLineStyle: 3 }), line: chart.addSeries(LW().LineSeries, { color: css('--accent', '#9C8CFF'), lineWidth: 2, priceFormat: pf(), visible: false, crosshairMarkerRadius: 4, priceLineStyle: 3 }),
       area: chart.addSeries(LW().AreaSeries, { lineColor: css('--accent', '#9C8CFF'), topColor: 'rgba(156,140,255,0.28)', bottomColor: 'rgba(156,140,255,0.02)', lineWidth: 2, priceFormat: pf(), visible: false, crosshairMarkerRadius: 4, priceLineStyle: 3 }) };
     const NONE = 'rgba(0,0,0,0)';
+    // the years before eToro's first candle, from Yahoo (build 175, Matteo's word of 3 Dec 2026), drawn faded: a candle with src 'y'
+    const fadeOf = (c) => { const m = String(c).match(/^#([0-9a-f]{6})$/i); if (!m) return 'rgba(140,140,150,0.45)'; const v = parseInt(m[1], 16); return `rgba(${v >> 16},${(v >> 8) & 255},${v & 255},0.38)`; };
+    const upF = fadeOf(up), downF = fadeOf(down);
+    let srcFrom = null;   // the first eToro candle (seconds) when older ones are Yahoo's
+    function candleData() {
+      const own = style === 'candles' || style === 'hollow';
+      return bars.map((b) => { const o = { time: b.time, open: b.open, high: b.high, low: b.low, close: b.close };
+        if (own && b.src === 'y') { const c = b.close >= b.open ? upF : downF; o.wickColor = c; o.borderColor = c; o.color = style === 'hollow' && b.close >= b.open ? NONE : c; }
+        return o; });
+    }
     function styleData() { const o = bars.map(({ time, open, high, low, close }) => ({ time, open, high, low, close })), c = bars.map((b) => ({ time: b.time, value: b.close })); styleS.bars.setData(style === 'bars' ? o : []); styleS.line.setData(style === 'line' ? c : []); styleS.area.setData(style === 'area' ? c : []); }
     function applyStyle() {
       const own = style === 'candles' || style === 'hollow';
       candles.applyOptions(own ? { upColor: style === 'hollow' ? NONE : up, downColor: down, borderVisible: style === 'hollow', borderUpColor: up, borderDownColor: down, wickUpColor: up, wickDownColor: down, lastValueVisible: true, priceLineVisible: true }
         : { upColor: NONE, downColor: NONE, borderVisible: false, wickUpColor: NONE, wickDownColor: NONE, lastValueVisible: false, priceLineVisible: false });
       for (const [k, sr] of Object.entries(styleS)) sr.applyOptions({ visible: k === style });
+      if (bars.some((b) => b.src === 'y')) candles.setData(candleData());   // faded or hidden with the rest
       styleData(); for (const [k, b] of Object.entries(styleBtn || {})) b.setAttribute('aria-pressed', String(k === style)); root.dataset.style = style;
     }
     const vol = chart.addSeries(LW().HistogramSeries, { priceScaleId: 'vol', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false });
@@ -248,7 +259,8 @@
     function makeFuture() {
       future = []; const n = bars.length; if (!n) { ghost.setData([]); return; }
       const sec = frame.sec, last = bars[n - 1].time, wkend = bars.slice(-80).some((b) => { const d = new Date(b.time * 1000).getUTCDay(); return d === 0 || d === 6; });
-      const N = sec >= 604800 ? 104 : sec >= 86400 ? 260 : 400; let t = last;
+      const N = sec >= 2e6 ? 60 : sec >= 604800 ? 104 : sec >= 86400 ? 260 : 400; let t = last;
+      if (sec >= 2e6) { const d = new Date(last * 1000); for (let k = 1; k <= N; k++) future.push(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + k, 1) / 1000); ghost.setData(future.map((time) => ({ time }))); return; }   // months: the first of each month
       while (future.length < N) { t += sec; if (!wkend && sec < 604800) { const d = new Date(t * 1000).getUTCDay(); if (d === 6) { t += (sec >= 86400 ? 2 : 2 * 86400 / sec) * sec - sec; continue; } if (d === 0) { t += (sec >= 86400 ? 1 : 86400 / sec) * sec - sec; continue; } } future.push(t); }
       ghost.setData(future.map((time) => ({ time })));
     }
@@ -585,6 +597,16 @@
       const ctx = sc.context, W = sc.bitmapSize.width, r = sc.verticalPixelRatio, hr = sc.horizontalPixelRatio;
       ctx.font = `${Math.round(10.5 * r)}px Archivo, system-ui, sans-serif`; ctx.lineWidth = Math.max(1, 1.3 * r);
       const WORDS = detail().words;
+      if (srcFrom != null && view !== 'clean' && bars.length && srcFrom > bars[0].time) {   // where eToro's prices start: before it, Yahoo's (faded)
+        const x = xOf(srcFrom), H = sc.bitmapSize.height;
+        if (x != null && x > 0 && x * hr < W) {
+          ctx.save(); ctx.strokeStyle = dark() ? 'rgba(255,255,255,0.45)' : 'rgba(0,0,0,0.4)'; ctx.setLineDash([4 * hr, 4 * hr]); ctx.lineWidth = Math.max(1, r);
+          ctx.beginPath(); ctx.moveTo(x * hr, 0); ctx.lineTo(x * hr, H); ctx.stroke(); ctx.setLineDash([]);
+          ctx.font = `${Math.round(10 * r)}px Archivo, system-ui, sans-serif`; ctx.fillStyle = dark() ? 'rgba(255,255,255,0.7)' : 'rgba(0,0,0,0.6)'; ctx.textBaseline = 'bottom';
+          const yT = H - 6 * r, gap = 5 * hr;   // at the foot of the pane: the prices' labels live at the top and right ctx.textAlign = 'right'; ctx.fillText('Yahoo', x * hr - gap, yT); ctx.textAlign = 'left'; ctx.fillText('eToro', x * hr + gap, yT); ctx.textAlign = 'start';
+          ctx.restore();
+        }
+      }
       if (ind.tl) for (const d of autos.concat(shownLines())) {   // the edges of a wedge or triangle, the trendlines this zoom shows (each runs 40 bars past the last candle) and unfilled gaps
         if (d.type === 'box' && WORDS < 2) continue;   // gaps: in the Full view
         if (d.type === 'shape') { paintShape(ctx, d, r, hr, WORDS); continue; }   // a wedge, a triangle, a flag: shaded and named wherever trendlines show (Levels, Full)
@@ -908,6 +930,7 @@
     root.__future = (ahead) => { const n = bars.length; if (!n) return null; chart.timeScale().setVisibleLogicalRange({ from: n - 30, to: n + (ahead || 40) }); return new Promise((res) => setTimeout(() => res({ slots: future.length, lastBar: bars[n - 1].time, timeRight: chart.timeScale().coordinateToTime(main.clientWidth - 70), sec: frame.sec }), 300)); };   // for the tests: what the axis shows to the right of the last candle
     root.__lines = () => shownLines().map((d) => ({ kind: d.kind, broken: !!d.broken, major: !!d.major, span: d.span, now: d.now, from: d.a.t, to: d.b.t, full: d.full }));   // for the tests: the trendlines this zoom shows
     root.__setView = (k) => setView(k);
+    root.__source = () => srcFrom;
     root.__shapes = () => autos.filter((d) => d.type === 'shape').map((d) => ({ name: d.name, tag: d.tag, side: d.side, xy: shapeXY(d) }));   // for the tests: the named shapes and where they are
     // a logarithmic price scale (Matteo, 22 Nov 2026: "Add logscale on all charts"): equal heights are equal percentage moves.
     // One setting for every chart (markets, labs, the demo account), the "log" button in the corner under the prices, as on
@@ -1053,7 +1076,7 @@
         const n0 = bars.length, vr0 = !fit && n0 ? chart.timeScale().getVisibleLogicalRange() : null, atEnd = !!(vr0 && vr0.to >= n0 - 1.5) && (!f || f.sec === frame.sec);
         if (f && f.sec !== frame.sec) { bench = []; comparison = null; toggleDates(false); }
         bars = newBars; frame = f || frame;
-        candles.setData(bars.map(({ time, open, high, low, close }) => ({ time, open, high, low, close })));
+        candles.setData(candleData());
         { const c = bars.length ? bars[bars.length - 1].close : 1, mm = c >= 1 ? 0.01 : Math.pow(10, Math.floor(Math.log10(Math.max(c, 1e-9))) - 3); if (mm !== candles.options().priceFormat.minMove) { candles.applyOptions({ priceFormat: pf(mm) }); for (const sr of Object.values(styleS)) sr.applyOptions({ priceFormat: pf(mm) }); } }
         styleData();
         vol.setData(bars.some((b) => b.volume > 0) ? bars.map((b) => ({ time: b.time, value: b.volume || 0, color: b.close >= b.open ? 'rgba(8,153,129,0.35)' : 'rgba(242,54,69,0.35)' })) : []);   // no volume at all (currencies, the account's value): no empty strip
@@ -1079,6 +1102,7 @@ slot, fit: () => { sizeMain(); }, note: (t) => { noteEl.textContent = t || ''; }
       setLevels(l) { levels = Array.isArray(l) ? l : []; redraw(); },
       lw: () => ({ chart, candles }),   // for a chart of something else than an asset (the account's value): its own lines and markers
       setAuto(x) { autos = Array.isArray(x) ? x : []; redraw(); },
+      setSource(t) { srcFrom = t > 0 ? t : null; redraw(); },   // the first eToro candle when the older ones are Yahoo's (seconds), or nothing
       timeAt(x) {   // the time at candle position x (fractions and the future included: the chart's own slots ahead, then by the frame)
         const n = bars.length; if (!n) return null; if (x <= 0) return bars[0].time + x * frame.sec;
         const tA = (i) => (i < n ? bars[i].time : i - n < future.length ? future[i - n] : (future.length ? future[future.length - 1] : bars[n - 1].time) + (i - n - future.length + 1) * frame.sec);

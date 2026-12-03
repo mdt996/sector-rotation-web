@@ -386,6 +386,9 @@
     { k: '4H', iv: 'FourHours', n: 1000, sec: 14400, show: 140 },
     { k: '1D', iv: 'OneDay', n: 1000, sec: 86400, show: 160 },
     { k: '1W', iv: 'OneWeek', n: 1000, sec: 604800, show: 160 },
+    // months (build 175; Matteo, 3 Dec 2026: "it would be nice to add to the chart the montly candles"): eToro has no monthly
+    // candles; they are made from the daily ones where those reach and from the weeks before (deep.js months)
+    { k: '1M', iv: 'OneWeek', n: 1000, sec: 2629746, show: 120, month: true },
   ];
   let vid = 0;
   const views = new Set(); // open asset pages, for Back (fullscreen, drawing mode)
@@ -702,7 +705,7 @@
       try {
         const rows = await candles(asset.id, f.iv, f.n, 2);
         if (dead || mine !== compareSeq || frame !== f) return;
-        compareRows = toBars(rows); renderComparison();
+        compareRows = toBars(f.month && window.SRDeep ? window.SRDeep.months(rows, null) : rows); renderComparison();
       } catch (e) {
         if (!dead && mine === compareSeq && frame === f) setCompareStatus('Could not load ' + asset.symbol + ' candles from eToro.');
       }
@@ -767,7 +770,7 @@
     const benchKept = new Map();
     function benchSoon() {
       if (inst.id === 27 || inst.id === 3000 || !window.SRLive) return;
-      const k = frame.iv, c = benchKept.get(k);
+      const k = frame.k === '1M' ? 'OneMonth' : frame.iv, c = benchKept.get(k), mo = !!frame.month;
       if (c && c.bars) ch.setBench(c.bars);
       if (c && Date.now() - c.at < 300000) return;
       if (c && c.busy) return; benchKept.set(k, { busy: true, at: 0, bars: c && c.bars });
@@ -775,13 +778,13 @@
       // asked as what the screen waits for
       const spy = S().SPY;
       if (k === 'OneDay' && SRApp.state.source === 'etoro' && spy && spy.status === 'ok' && spy.data && spy.data.length > 50) { const b = spy.data.map((r) => ({ time: Date.parse(r.date + 'T00:00:00Z') / 1000, open: r.open, high: r.high, low: r.low, close: r.close })); benchKept.set(k, { at: Date.now(), bars: b }); ch.setBench(b); return; }
-      const [b1, b2] = /Week/.test(k) ? [3000, 27] : [27, 3000], n = frame.n;
-      const read = (id) => candles(id, k, n, 2).then((rows) => {
-        const b = toBars(rows);
+      const [b1, b2] = /Week|Month/.test(k) ? [3000, 27] : [27, 3000], n = frame.n;
+      const read = (id) => candles(id, mo ? 'OneWeek' : k, n, 2).then((rows) => {
+        const b = toBars(mo && window.SRDeep ? window.SRDeep.months(rows, null) : rows);
         if (!b.length) throw new Error('No benchmark candles');
         return b;
       });
-      read(b1).catch(() => read(b2)).then((b) => { if (dead) return; benchKept.set(k, { at: Date.now(), bars: b }); if (frame.iv === k) ch.setBench(b); })
+      read(b1).catch(() => read(b2)).then((b) => { if (dead) return; benchKept.set(k, { at: Date.now(), bars: b }); if ((frame.k === '1M' ? 'OneMonth' : frame.iv) === k) ch.setBench(b); })
         .catch(() => benchKept.set(k, { at: Date.now() - 240000, bars: c && c.bars }));   // asked again a minute later
     }
     // the demo account's trade on this asset, read from the account every 10 s (entry, stop, target, eToro's result)
@@ -795,7 +798,7 @@
     }
     function toBars(rows) {
       const byT = new Map(), ok = (x) => typeof x === 'number' && isFinite(x) && x > 0;
-      for (const r of rows) { const time = Math.floor(r.t / 1000); if (isFinite(time) && ok(r.open) && ok(r.high) && ok(r.low) && ok(r.close)) byT.set(time, { time, open: r.open, high: r.high, low: r.low, close: r.close, volume: r.volume || 0 }); }
+      for (const r of rows) { const time = Math.floor(r.t / 1000); if (isFinite(time) && ok(r.open) && ok(r.high) && ok(r.low) && ok(r.close)) byT.set(time, Object.assign({ time, open: r.open, high: r.high, low: r.low, close: r.close, volume: r.volume || 0 }, r.src === 'y' ? { src: 'y' } : {})); }
       return [...byT.values()].sort((a, b) => a.time - b.time);   // a candle with a missing value, a repeated time or a wrong order would leave the chart empty
     }
     // the fair value: the study made by hand when the asset has one; else, for a share with earnings, the model value from
@@ -955,6 +958,7 @@
       const A = taNow(); if (!A) { if (daily.length) taBox.appendChild(el('p', 'av-note', 'Technical analysis needs about four months of daily history (80 days).')); return; }
       const G = (window.SR_TASTATS || {}).by || {}, B = taBt, q = live(), px = q ? q.price : A.price, pc = (x) => (x >= 0 ? '+' : '−') + Math.abs(x * 100).toFixed(1) + '%', p0 = (x) => Math.round(x * 100) + '%';
       taBox.appendChild(el('div', 'ta-h', 'Technical analysis' + (frame.k === '1D' ? '' : ' · daily candles')));
+      if (deepNote && (frame.k === '1W' || frame.month)) taBox.appendChild(el('div', 'ta-line ta-muted ta-src', deepNote));
       taBox.appendChild(el('div', 'ta-line', `${A.above200 == null ? 'No 200-day average yet' : (A.above200 ? 'Above' : 'Below') + ' its 200-day average'}, ${A.above50 ? 'above' : 'below'} its 50-day · RSI ${Math.round(A.rsi)} · 5 days ${pc(A.chg5)} · 20 days ${pc(A.chg20)}`));
       if (A.young) taBox.appendChild(el('div', 'ta-line ta-muted', `Young asset: ${A.days} days of history. Levels and signals are read from what exists; its own history test needs about 16 months.`));
       for (const S of shapes) {   // folded, as everything here: tap to see what the shape is and what such shapes did before
@@ -1025,7 +1029,7 @@
     function paint(fit) {
       if (dead) return;
       for (const b of frames.children) b.setAttribute('aria-selected', String(b.textContent === frame.k));
-      ch.setBars(bars, frame, fit); ch.setZones(L); ch.setFair(fairOf()); ch.setLevels(srLevels()); benchSoon();
+      ch.setBars(bars, frame, fit); if (ch.setSource) { const e = bars.findIndex((b) => b.src !== 'y'); ch.setSource(e > 0 ? bars[e].time : null); } ch.setZones(L); ch.setFair(fairOf()); ch.setLevels(srLevels()); benchSoon();
       const frameChanged = frame !== compareFrame;
       compareFrame = frame; compareKey = '';
       if (compareAsset) { if (frameChanged) loadComparison(); else renderComparison(); }
@@ -1046,7 +1050,8 @@
           const pick = (from, to, max, full) => window.SRTA.trendview(pool, src, from, to, Math.max(1, max - strict.length), full).filter(notEdge);
           if (ch.setTrend) ch.setTrend((from, to, max, full) => pick(from, to, max, full).map(draw));
           const first = pick(Math.max(0, src.length - (frame.show || 160)), src.length - 1, 4);   // listed under the chart: the lines of the chart's first view
-          for (const Ln of first) Ln.text = lineText(Ln, day);
+          const yEnd = bars.findIndex((b) => b.src !== 'y');
+          for (const Ln of first) Ln.text = lineText(Ln, day) + (yEnd > 0 && Ln.i < yEnd ? '; it starts in Yahoo\'s years' : '');
           if (first.length || strict.length) geo.lines = strict.concat(first);
           if (window.SRTA.openGaps) geo.gaps = window.SRTA.openGaps(src, 5);
           // a wedge or triangle (two of the first view's lines closing in) and a flag or pennant (a sharp move, then a pause):
@@ -1078,7 +1083,8 @@
       if (!q || !bars.length) return;
       const lastBar = bars[bars.length - 1], now = Math.floor(Date.now() / 1000);
       let bucket = Math.floor(now / frame.sec) * frame.sec;
-      if (frame.sec === 604800) bucket = now >= lastBar.time + 604800 ? lastBar.time + 604800 : lastBar.time;   // a week: eToro's weeks start on Sunday evening (UTC); a new one once seven days have passed
+      if (frame.sec === 604800) bucket = now >= lastBar.time + 604800 ? lastBar.time + 604800 : lastBar.time;
+      if (frame.month) { const d = new Date(now * 1000); bucket = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 1000; }   // a month: from its first day   // a week: eToro's weeks start on Sunday evening (UTC); a new one once seven days have passed
       if (frame.sec === 86400 && new Date(lastBar.time * 1000).toISOString().slice(0, 10) === new Date(q.at).toISOString().slice(0, 10)) bucket = lastBar.time;
       if (bucket <= lastBar.time) ch.update({ time: lastBar.time, open: lastBar.open, high: Math.max(lastBar.high, q.price), low: Math.min(lastBar.low, q.price), close: q.price, volume: lastBar.volume }, false);
       else if (q.at >= bucket * 1000) ch.update({ time: bucket, open: q.price, high: q.price, low: q.price, close: q.price, volume: 0 }, true);
@@ -1143,6 +1149,27 @@
       retryBtn.hidden = false;
       if (again && retried < 2) { retried++; setTimeout(() => { if (!dead && retryBtn && !retryBtn.hidden) load(true); }, 4000 * retried); }   // two more tries on its own
     }
+    // the weekly and monthly charts reach back to the asset's start (deep.js: eToro's full weekly history, then Yahoo's years
+    // before eToro's first candle, faded): from what the phone keeps at once, read again in the background once a week
+    let deepNote = '';
+    async function deepen(rows, d, cachedOnly) {
+      const f = frame; if (!window.SRDeep || !(f.k === '1W' || f.month) || !rows.length) return f.month && window.SRDeep ? window.SRDeep.months(rows, d) : rows;
+      let ext = null;
+      try { ext = await Promise.race([window.SRDeep.extend(inst, rows, { store: DB, cachedOnly, prio: OPEN }), new Promise((res) => setTimeout(() => res(null), cachedOnly ? 3000 : 12000))]); } catch (e) { ext = null; }
+      if (!ext) ext = await window.SRDeep.extend(inst, rows, { store: DB, cachedOnly: true }).catch(() => ({ rows }));
+      deepNote = ext.note || '';
+      return f.month ? window.SRDeep.months(ext.rows, d) : ext.rows;
+    }
+    // eToro's full history and Yahoo's years read in the background: the chart is drawn again with them, where it is
+    function deepLater(rows, d, mine) {
+      const f = frame; if (!window.SRDeep || !(f.k === '1W' || f.month)) return;
+      window.SRDeep.extend(inst, rows, { store: DB, prio: OPEN }).then((ext) => {   // one read a week per asset, for the chart on screen
+        if (dead || mine !== loadSeq || frame !== f || !ext) return;
+        const nb = toBars(f.month ? window.SRDeep.months(ext.rows, d) : ext.rows); deepNote = ext.note || '';
+        if (nb.length === bars.length && (!nb.length || (nb[0].time === bars[0].time && !nb[0].src === !bars[0].src))) { drawTA(); return; }   // nothing older came
+        bars = nb; try { paint(false); liveCandle(); } catch (e) { if (window.console) console.error(e); }
+      }).catch(() => {});
+    }
     async function load(fit) {
       if (!hasKeys()) { header(); return; }
       box.classList.add('is-loading'); if (retryBtn) retryBtn.hidden = true; lastLoad = null;
@@ -1156,17 +1183,18 @@
         // 1. what the device already has: the chart appears at once
         let kd = await kept(inst.id, 'OneDay'); if ((!kd || kd.rows.length < 300) && await fromPack(inst.id)) kd = await kept(inst.id, 'OneDay');   // nothing on the device: the published history, if this asset is scanned
         const kf = frame.iv === 'OneDay' ? kd : await kept(inst.id, frame.iv);
-        if (kd && kd.rows.length >= 80 && kf && kf.rows.length >= 60) { show(kd.rows.slice(-1000), kf.rows.slice(-frame.n), fit); shown = true; box.classList.remove('is-loading'); lastLoad = { quick: true, ms: Date.now() - t0 }; if (window.SRSpeed) window.SRSpeed.mark('asset', lastLoad.ms, 1); }
+        if (kd && kd.rows.length >= 80 && kf && kf.rows.length >= 60) { show(kd.rows.slice(-1000), await deepen(kf.rows.slice(-frame.n), kd.rows, true), fit); shown = true; box.classList.remove('is-loading'); lastLoad = { quick: true, ms: Date.now() - t0 }; if (window.SRSpeed) window.SRSpeed.mark('asset', lastLoad.ms, 1); }
         // 2. an asset never opened: 300 candles first, the rest of its history right after
         const first = !kd || (kd.rows.length < 1000 && !kd.all);
         d = await candles(inst.id, 'OneDay', first ? 300 : 1000, OPEN);
         if (first && !shown && d.length) {
-          const r0 = frame.iv === 'OneDay' ? d : await candles(inst.id, frame.iv, frame.n, OPEN).catch(() => []);
+          const r0 = frame.iv === 'OneDay' ? d : await deepen(await candles(inst.id, frame.iv, frame.n, OPEN).catch(() => []), d, true);
           show(d, r0.length ? r0 : d, fit); shown = true; box.classList.remove('is-loading'); lastLoad = { quick: false, ms: Date.now() - t0 }; if (window.SRSpeed) window.SRSpeed.mark('asset', lastLoad.ms, 0);
         }
         if (first && d.length >= 300) d = await candles(inst.id, 'OneDay', 1000, OPEN);   // the longer history: long-term lines and the asset's own test
         pc = await prevClose(inst.id, OPEN);
         rows = frame.iv === 'OneDay' ? d : await candles(inst.id, frame.iv, frame.n, OPEN).catch((e) => { if (d.length) return []; throw e; });   // the timeframe failed: fall back on daily candles
+        if (frame.iv !== 'OneDay' && rows.length) { const r0 = rows; rows = await deepen(r0, d, true); deepLater(r0, d, mine); }   // what the phone keeps now, the reads after
       } catch (e) {
         clearInterval(waiting); box.classList.remove('is-loading');
         if (dead || mine !== loadSeq) return;

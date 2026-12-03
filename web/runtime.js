@@ -606,5 +606,5 @@
     return box.appendChild(d);
   }
 
-  window.SRApp = { etoroLog: () => EQ.log.slice(), DATASETS, state, config, disclosure, swing, swingOf, trendOf, saveConfig, refresh, boot, isStale, render, renderDraw, summarize, diff, alertCheck, alertText, hasAlert, toggleAlert, parseYahoo, parseHoldings, setHoldings, testKeys, reasonOf, cleanKey, etoroGet, etoroState, etoroBoost, idOf, request, applyConfig, onChange: (fn) => listeners.push(fn), _store: store };
+  window.SRApp = { webGet: (url, headers) => httpGet(url, headers), etoroLog: () => EQ.log.slice(), DATASETS, state, config, disclosure, swing, swingOf, trendOf, saveConfig, refresh, boot, isStale, render, renderDraw, summarize, diff, alertCheck, alertText, hasAlert, toggleAlert, parseYahoo, parseHoldings, setHoldings, testKeys, reasonOf, cleanKey, etoroGet, etoroState, etoroBoost, idOf, request, applyConfig, onChange: (fn) => listeners.push(fn), _store: store };
 })();
