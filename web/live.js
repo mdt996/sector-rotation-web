@@ -26,6 +26,15 @@
   // the app's GitHub link (the Worker passes the market files only)
   const kindShort = (k) => String(k).replace(/^(\d+)-day average$/, 'MA $1').replace(/^Fibonacci /, 'Fib ');   // build 181: a level's kind in short
   let avPartNow = 'Signal';   // the asset page's part shown (build 181: one at a time), for as long as the app runs
+  // build 183 (Matteo, 6 Dec 2026: "optimize spaces to give more space to visuals rather than tabs that are just meant to be clicked",
+  // "All of them"): the asset page's buttons are small icons, their words kept for screen readers (and the checks) in .sr-only
+  const HICON = { bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>',
+    bellOn: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z" fill="currentColor"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>',
+    plan: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="0.8" fill="currentColor"/>',
+    planOn: '<circle cx="12" cy="12" r="8"/><path d="M8.2 12.3l2.6 2.6 5-5.4"/>',
+    sect: '<path d="M4 20V9l5-3v14M9 20V4l6 3v13M15 20v-9l5 2v7M3 20h18"/>' };
+  const hicon = (k) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${HICON[k]}</svg>`;
+  const iconBtn = (b, k, words) => { b.innerHTML = hicon(k); b.appendChild(el('span', 'sr-only', words)); b.setAttribute('aria-label', words); b.title = words; };
   const LIQ = { idx: null, at: 0, maps: new Map() };
   async function liqOf(sym) {
     if (!window.SRSync || !window.SRSync.getFile) return null;
@@ -481,16 +490,16 @@
     const top = wrap.appendChild(el('div', 'av-top'));
     const idt = top.appendChild(el('div', 'av-id'));
     idt.appendChild(el('div', 'av-sym', inst.symbol));
-    if (window.SRLogo && window.SRLogo.lead(idt, inst.id, inst.symbol, 40)) idt.classList.add('has-logo');
+    if (window.SRLogo && window.SRLogo.lead(idt, inst.id, inst.symbol, 28)) idt.classList.add('has-logo');   // build 183: 28 px, in the one-line header
     idt.appendChild(el('div', 'av-name', [inst.name, inst.exchange].filter(Boolean).join(' · ')));
     const links = idt.appendChild(el('div', 'av-links'));   // one tap from this asset: its sector's companies, your plan for a trade on it
     if (window.SRScreen && window.SRScreen.sectorOf && window.SRScreen.sectorOf(inst.symbol)) {   // a sector's fund: its companies are one tap away
-      const b = links.appendChild(el('button', 'av-sect', (window.SRI18n ? window.SRI18n.t('companies') : 'Companies') + ' ›')); b.type = 'button'; b.title = `The companies of this sector, on Markets`;
+      const b = links.appendChild(el('button', 'av-sect')); b.type = 'button'; iconBtn(b, 'sect', (window.SRI18n ? window.SRI18n.t('companies') : 'Companies') + ' ›'); b.title = `The companies of this sector, on Markets`;
       b.addEventListener('click', () => window.SRScreen.showSector(inst.symbol));
     }
     if (window.SRPlan && inst.id && !opts.embed) {   // plan a trade before making it (plan.js): entry, stop, target, the size from what you accept to lose
       const pb = links.appendChild(el('button', 'av-sect av-plan')); pb.type = 'button';
-      const lab = () => { if (!pb.isConnected && pb.dataset.on) { window.removeEventListener('sr-plans', lab); return; } const has = window.SRPlan.has(inst.id); pb.textContent = has ? 'Your plan ✓' : 'Plan a trade'; pb.classList.toggle('is-on', has); pb.dataset.on = '1'; };
+      const lab = () => { if (!pb.isConnected && pb.dataset.on) { window.removeEventListener('sr-plans', lab); return; } const has = window.SRPlan.has(inst.id); iconBtn(pb, has ? 'planOn' : 'plan', has ? 'Your plan ✓' : 'Plan a trade'); pb.classList.toggle('is-on', has); pb.dataset.on = '1'; };
       lab(); pb.addEventListener('click', () => window.SRPlan.open({ id: inst.id, symbol: inst.symbol, name: inst.name })); window.addEventListener('sr-plans', lab);
     }
     if (opts.picker) top.appendChild(opts.picker);
@@ -498,7 +507,7 @@
     // signal alert for this asset on the candle size shown (the phone's hourly background check sends it)
     const bell = top.appendChild(el('button', 'av-bell')); bell.type = 'button';
     const ALERT_OK = ['30m', '1H', '4H', '1D', '1W'];
-    const drawBell = () => { const can = ALERT_OK.includes(frame.k), on = can && SRApp.hasAlert && SRApp.hasAlert(inst.id, frame.k); bell.hidden = !can || !SRApp.toggleAlert; bell.classList.toggle('is-on', !!on); bell.textContent = on ? `Alert on · ${frame.k}` : `Alert me · ${frame.k}`; bell.setAttribute('aria-pressed', String(!!on)); bell.title = 'A notification on this phone when a buy or sell signal appears on these candles'; };
+    const drawBell = () => { const can = ALERT_OK.includes(frame.k), on = can && SRApp.hasAlert && SRApp.hasAlert(inst.id, frame.k); bell.hidden = !can || !SRApp.toggleAlert; bell.classList.toggle('is-on', !!on); iconBtn(bell, on ? 'bellOn' : 'bell', on ? `Alert on · ${frame.k}` : `Alert me · ${frame.k}`); bell.setAttribute('aria-pressed', String(!!on)); bell.title = 'A notification on this phone when a buy or sell signal appears on these candles'; };
     bell.addEventListener('click', () => {
       const on = SRApp.toggleAlert(inst, frame.k); drawBell();
       try { if (on && window.Native && Native.notificationsAllowed && !Native.notificationsAllowed() && Native.requestNotificationPermission) Native.requestNotificationPermission(); } catch (e) { /* asked in Settings instead */ }
@@ -506,14 +515,19 @@
       bellNote.textContent = on ? `Alert set: this phone will notify you when a buy or sell signal appears on ${inst.symbol}, ${frame.k} candles. Checked every hour in the background.` : `Alert removed for ${inst.symbol}, ${frame.k} candles.`; bellNote.hidden = false;
       clearTimeout(bellTimer); bellTimer = setTimeout(() => { bellNote.hidden = true; }, 7000);
     });
+    // build 183: one line: logo, symbol and name, the price, today's change, a dot for live; star, alert, plan and companies as icons
+    // at its end. The status says itself only when it is not "live" (a line under it); a live price is the green dot.
+    const priceRow = top.insertBefore(el('div', 'av-price'), idt.nextSibling);
+    top.appendChild(links);
     const bellNote = wrap.appendChild(el('div', 'av-bellnote')); bellNote.hidden = true; let bellTimer = 0;
-    const priceRow = wrap.appendChild(el('div', 'av-price'));
     const last = priceRow.appendChild(el('span', 'av-last', '—'));
     const chg = priceRow.appendChild(el('span', 'av-chg', ''));
-    const badge = priceRow.appendChild(el('span', 'av-zone', ''));
-    const sub = wrap.appendChild(el('div', 'av-sub', hasKeys() ? 'Connecting…' : 'Add your eToro keys in Settings for live prices.'));
+    const dot = priceRow.appendChild(el('span', 'av-dot')); dot.setAttribute('aria-hidden', 'true');
+    const meta = wrap.appendChild(el('div', 'av-meta'));
+    const sub = meta.appendChild(el('div', 'av-sub', hasKeys() ? 'Connecting…' : 'Add your eToro keys in Settings for live prices.'));
+    const badge = meta.appendChild(el('span', 'av-zone', ''));
     const frames = wrap.appendChild(el('div', 'av-ranges'));
-    for (const f of FRAMES) { const b = frames.appendChild(el('button', '', f.k)); b.type = 'button'; b.addEventListener('click', () => { frame = f; lsSet('sr.frame', f.k); drawBell(); resetComparisonFrame(); load(true); }); }
+    for (const f of FRAMES) { const b = frames.appendChild(el('button', '', f.k)); b.type = 'button'; b.addEventListener('click', () => { frame = f; lsSet('sr.frame', f.k); drawBell(); syncFrameBtn(); openFrames(false); resetComparisonFrame(); load(true); }); }
     drawBell();
     // ---- the price over a period, as on eToro: one line, the change, the high and the low. The candles, the signals and the
     //      drawing tools are one tap away ("detail"); the choice is kept ----
@@ -529,7 +543,7 @@
     const qBox = quick.appendChild(el('div', 'av-qchart'));
     const qBtns = quick.appendChild(el('div', 'av-qr'));
     for (const r of QR) { const b = qBtns.appendChild(el('button', r === qr ? 'is-on' : '', r.k)); b.type = 'button'; b.setAttribute('aria-pressed', String(r === qr)); b.addEventListener('click', () => { qr = r; lsSet('sr.qrange', r.k); for (const x of qBtns.children) { x.classList.toggle('is-on', x === b); x.setAttribute('aria-pressed', String(x === b)); } qLoad(); }); }
-    const qMore = quick.appendChild(el('button', 'av-qmore', 'Candles, signals and drawing tools ›')); qMore.type = 'button';
+    const qMore = quick.appendChild(el('button', 'av-qmore', 'Candles and tools ›')); qMore.type = 'button';
     const qBack = el('button', 'av-qmore av-qback', '‹ Simple price chart'); qBack.type = 'button'; wrap.insertBefore(qBack, frames);
     function setMode(m) { mode = m; lsSet('sr.avMode', m); page.classList.toggle('is-quick', m === 'quick'); quick.hidden = m !== 'quick'; qBack.hidden = m === 'quick'; if (m === 'quick') qLoad(); else { if (chFit) chFit(); if (ch.fit) ch.fit(); } }
     qMore.addEventListener('click', () => setMode('detail')); qBack.addEventListener('click', () => setMode('quick'));
@@ -606,7 +620,7 @@
     const miniEl = wrap.insertBefore(el('button', 'av-mini'), verdictEl); miniEl.type = 'button'; miniEl.hidden = true;   // summary above the chart; details below
     verdictEl.tabIndex = -1;
     miniEl.setAttribute('aria-label', 'View signal details');
-    miniEl.addEventListener('click', () => { if (mode === 'quick') setMode('detail'); verdictEl.focus({ preventScroll: true }); verdictEl.scrollIntoView({ block: 'nearest' }); });   // the action on the timeframe shown, with its probability and the record of past entries
+    miniEl.addEventListener('click', () => { if (mode === 'quick') setMode('detail'); if (!(ch.isFull && ch.isFull())) { avPartNow = 'Signal'; drawJump(); } verdictEl.focus({ preventScroll: true }); verdictEl.scrollIntoView({ block: 'nearest' }); });   // build 183: the Signal tab, opened   // the action on the timeframe shown, with its probability and the record of past entries
     const box = wrap.appendChild(el('div', 'av-chart'));
     const taBox = side.appendChild(el('div', 'av-ta'));
     const aboutBox = side.insertBefore(el('section', 'av-about'), taBox); aboutBox.hidden = true;
@@ -679,16 +693,25 @@
     }
     const fullTitle = el('div', 'ch-title', inst.symbol);
     const onFull = (on) => { const host = page.closest('.sc-detail'); if (host) host.classList.toggle('is-raised', on);   // the Mac screener panel covers the header only for its own full view
-      if (on) { ch.slot.replaceChildren(fullTitle, frames, verdictEl); } else { wrap.insertBefore(frames, box); placeVerdict(); } };
+      if (on) { ch.slot.replaceChildren(fullTitle, frames, verdictEl); frames.hidden = false; } else { wrap.insertBefore(frames, box); frames.hidden = true; frameBtn.setAttribute('aria-expanded', 'false'); placeVerdict(); } };
     // Keep the plot high on both phone and desktop; only its height depends on the phone layout.
     const phone = () => !opts.embed && !page.classList.contains('is-wide') && window.innerWidth < 700 && !!page.closest('.sheet');
-    function placeVerdict() { if (ch.isFull && ch.isFull()) return; if (miniEl.nextSibling !== box) wrap.insertBefore(miniEl, box); if (box.nextSibling !== verdictEl) wrap.insertBefore(verdictEl, box.nextSibling); }
+    function placeVerdict() { const ov = ch.overlay; if (ov && miniEl.parentNode !== ov) ov.insertBefore(miniEl, ov.querySelector('.ch-liqkey'));   /* build 183: the signal is a chip on the chart */ if (ch.isFull && ch.isFull()) return;
+      // the signal's card: under the chart on a wide page; on a phone the first of the parts, under their tabs, so the tabs follow the chart (build 183)
+      if (page.classList.contains('is-wide') || opts.embed) { if (box.nextSibling !== verdictEl) wrap.insertBefore(verdictEl, box.nextSibling); } else if (side.firstChild !== verdictEl) side.prepend(verdictEl); }
     const phoneH = () => { const m = box.querySelector('.ch-main'), S = page.closest('.sheet'), head = S && S.querySelector('.search-head'); if (!m) return 0;
       const above = m.getBoundingClientRect().top - page.getBoundingClientRect().top, top = head ? head.getBoundingClientRect().bottom : 0;
-      return Math.round(Math.max(300, Math.min(760, window.innerHeight - top - above - 14))); };
+      return Math.round(Math.max(300, Math.min(760, Math.round(window.innerHeight * 0.72), window.innerHeight - top - above - 14))); };   // build 183: at most 72% of the screen, so the parts' tabs show under it
     const coinLike = /crypto/i.test(String(inst.type || inst.cls || '')) || (+inst.id >= 100000 && +inst.id < 200000);   // eToro's coins: ids 100000 to 100594 (Dec 2026)
-    const ch = SRChart.create(box, { id: inst.id, coin: coinLike, priceFormat: fmtP, onFull, onRange: showComparisonRange, onCompare: () => setCompareOpen(comparePanel.hidden), height: () => (opts.embed && window.innerWidth >= 1100 ? Math.max(400, window.innerHeight - 380) : page.classList.contains('is-wide') ? Math.max(460, window.innerHeight - 250) : phone() ? phoneH() : 0), onPick: (hit) => showPick(hit), onPan: () => { if (pickBox && !pickBox.hidden) pickBox.hidden = true; }, onHover: (bar) => { hovering = !!bar; if (!bar) header(); } });
+    const ch = SRChart.create(box, { id: inst.id, coin: coinLike, compact: true, onSimple: () => setMode('quick'), priceFormat: fmtP, onFull, onRange: showComparisonRange, onCompare: () => setCompareOpen(comparePanel.hidden), height: () => (opts.embed && window.innerWidth >= 1100 ? Math.max(400, window.innerHeight - 380) : page.classList.contains('is-wide') ? Math.max(460, window.innerHeight - 250) : phone() ? phoneH() : 0), onPick: (hit) => showPick(hit), onPan: () => { if (pickBox && !pickBox.hidden) pickBox.hidden = true; }, onHover: (bar) => { hovering = !!bar; if (!bar) header(); } });
 
+    // build 183: the time frames behind one button at the start of the chart's tools ("1D ▾"); their row opens above the tools and
+    // closes once a frame is chosen. In the full view the row shows as before.
+    const frameBtn = el('button', 'ch-btn av-frbtn'); frameBtn.type = 'button'; frameBtn.setAttribute('aria-haspopup', 'true'); frameBtn.setAttribute('aria-expanded', 'false');
+    const syncFrameBtn = () => { frameBtn.textContent = frame.k + ' ▾'; frameBtn.setAttribute('aria-label', 'Time frame: ' + frame.k); frameBtn.title = 'Time frame'; };
+    const openFrames = (on) => { if (ch.isFull && ch.isFull()) return; frames.hidden = !on; frameBtn.setAttribute('aria-expanded', String(on)); if (chFit) chFit(); };
+    frameBtn.addEventListener('click', () => openFrames(frames.hidden));
+    if (ch.lead) { ch.lead(frameBtn); frames.hidden = true; } syncFrameBtn();
     let liqMap = null;
     if (coinLike) liqOf(inst.symbol).then((m) => { if (dead || !m) return; liqMap = m; ch.setLiq(m); drawTA(); }).catch(() => {});
     const comparePanel = ch.compareSlot;
@@ -881,11 +904,11 @@
       const was = last.__p; last.textContent = fmtP(price); last.__p = price;
       if (was != null && price != null && price !== was) { last.classList.remove('is-up', 'is-down'); void last.offsetWidth; last.classList.add(price > was ? 'is-up' : 'is-down'); }
       const c = price != null && prev ? price / prev - 1 : null;
-      chg.textContent = c == null ? '' : `${fmtPct(c)}  ${price - prev >= 0 ? '+' : '−'}${fmtP(Math.abs(price - prev))} today`;
+      chg.textContent = c == null ? '' : fmtPct(c); chg.title = c == null ? '' : `${price - prev >= 0 ? '+' : '−'}${fmtP(Math.abs(price - prev))} today`;   // build 183: the % only; the amount on a long press
       chg.className = 'av-chg ' + cls(c);
       fullTitle.replaceChildren(el('b', '', inst.symbol), el('span', '', ' ' + fmtP(price) + ' '), el('span', 'av-chg ' + cls(c), c == null ? '' : fmtPct(c)));
       const wr = weeklyRsi(daily);
-      badge.textContent = wr > 70 ? `Overheated · weekly RSI ${Math.round(wr)}` : ''; badge.className = 'av-zone' + (wr > 70 ? ' z-hot' : '');
+      badge.textContent = wr > 70 ? `Overheated · RSI ${Math.round(wr)} weekly` : ''; badge.className = 'av-zone' + (wr > 70 ? ' z-hot' : '');
       if (nodata || drawErr || (box.classList.contains('is-loading') && SRApp.etoroState && SRApp.etoroState().wait > 0)) return;   // not frozen while the crosshair stays on the chart after a touch; eToro's limit message stays while the chart waits
       const stale = q && Date.now() - q.at > 120000;
       const missed = PRD.err && PRD.errAt > PRD.ok;
@@ -895,7 +918,7 @@
         : q ? `Market open · Live · ${streaming() ? 'streaming' : `prices every ${views.size ? 3 : 10} s (${streamWhy()})`}` : hasKeys() ? 'Waiting for a live price…' : 'Add eToro keys in Settings for live prices.';
       sub.textContent = status;
       sub.title = q ? `Price time: ${new Date(q.at).toLocaleTimeString()}${lastLoad ? ` · chart in ${(lastLoad.ms / 1000).toFixed(1)} s${lastLoad.quick ? ' from this device' : ''}` : ''}` : '';
-      sub.className = 'av-sub' + (q && !stale ? ' is-live' : stale ? ' is-stale' : '');
+      sub.className = 'av-sub' + (q && !stale ? ' is-live' : stale ? ' is-stale' : ''); dot.className = 'av-dot' + (q && !stale ? ' is-live' : stale ? ' is-stale' : ''); dot.title = status;
     }
     // the S&P 500's candles of the same size, for the strength line (kept 5 minutes per size; not for the index itself and its fund)
     const benchKept = new Map();
@@ -990,8 +1013,13 @@
       const buy = verdictEl.classList.contains('is-buy'), ln = verdictEl.querySelector('.tc-line'), none = verdictEl.querySelector('.tc-none'), foot = verdictEl.querySelector('.tc-foot');
       let txt = buy && ln ? ln.textContent : none ? none.textContent.replace(/\.$/, '') : '';
       const m = !buy && foot ? /Score (\d+); a buy starts at (\d+)/.exec(foot.textContent) : null; if (m) txt += ` · score ${m[1]} / buy at ${m[2]}`;
-      miniEl.replaceChildren(el('b', '', frame.k), el('span', 'av-mini-text', txt), el('span', 'av-mini-go', '↓'));
-      miniEl.setAttribute('aria-label', txt + '. View signal details'); miniEl.className = 'av-mini' + (buy ? ' is-buy' : '');
+      // build 183: a chip on the chart: the side and the day, and how often such signals worked; or "No signal" and the score.
+      // The whole line is its label (and on a long press)
+      let chip = '';
+      if (buy && ln) { const d = /^(BUY|SELL) (\d{1,2} \w{3})/.exec(ln.textContent), w = /Worked (\d+(?:\.\d+)?)%/.exec(verdictEl.textContent); chip = (d ? d[1] + ' ' + d[2] : 'BUY') + (w ? ` · ${Math.round(+w[1])}%` : ''); }
+      else if (txt) chip = 'No signal' + (m ? ` · ${m[1]}/${m[2]}` : '');
+      miniEl.replaceChildren(el('b', '', frame.k), el('span', 'av-mini-text', chip));
+      miniEl.title = txt; miniEl.setAttribute('aria-label', txt + '. View signal details'); miniEl.className = 'av-mini' + (buy ? ' is-buy' : '');
       const was = miniEl.hidden; miniEl.hidden = !txt; if (was !== miniEl.hidden && chFit) chFit();
     }
     function drawVerdict() { try { drawVerdict0(); } finally { paintMini(); } }
@@ -1116,7 +1144,8 @@
         }
       }
       const lv = taBox.appendChild(el('div', 'ta-lv'));
-      const row = (z) => { const r = lv.appendChild(el('div', 'ta-lvr ' + (z.side === 'res' ? 'is-res' : 'is-sup'))); r.appendChild(el('span', 'ta-d', pc(z.p / px - 1))); r.appendChild(el('b', '', fmtP(z.p))); r.appendChild(el('span', 'ta-k', z.kinds.map(kindShort).join(' + '))); if (z.n >= 3) r.appendChild(el('span', 'ta-n', z.n + ' agree')); };
+      const dmax = Math.max(0.001, ...[...A.above.slice(0, 3), ...A.below.slice(0, 3)].map((z) => Math.abs(z.p / px - 1)));   // build 183: the ladder's bars
+      const row = (z) => { const r = lv.appendChild(el('div', 'ta-lvr ' + (z.side === 'res' ? 'is-res' : 'is-sup'))); r.appendChild(el('span', 'ta-d', pc(z.p / px - 1))); r.appendChild(el('b', '', fmtP(z.p))); r.appendChild(el('span', 'ta-k', z.kinds.map(kindShort).join(' + '))); if (z.n >= 3) r.appendChild(el('span', 'ta-n', z.n + ' agree')); const bar = r.appendChild(el('i', 'ta-bar')); bar.style.width = (100 * Math.abs(z.p / px - 1) / dmax).toFixed(1) + '%'; };
       for (const z of A.above.slice(0, 3).reverse()) row(z);
       const now = lv.appendChild(el('div', 'ta-lvr is-now')); now.appendChild(el('span', 'ta-d', 'now')); now.appendChild(el('b', '', fmtP(px)));
       for (const z of A.below.slice(0, 3)) row(z);
@@ -1164,6 +1193,7 @@
     function paint(fit) {
       if (dead) return;
       for (const b of frames.children) b.setAttribute('aria-selected', String(b.textContent === frame.k));
+      syncFrameBtn();
       ch.setBars(bars, frame, fit); if (ch.setSource) { const e = bars.findIndex((b) => b.src !== 'y'); ch.setSource(e > 0 ? bars[e].time : null); } ch.setZones(L); ch.setFair(fairOf()); ch.setLevels(srLevels()); benchSoon();
       const frameChanged = frame !== compareFrame;
       compareFrame = frame; compareKey = '';

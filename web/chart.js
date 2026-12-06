@@ -25,6 +25,7 @@
     clear: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
     compare: '<path d="M3 18l6-6 4 3 8-9M3 15l5 2 6-8 7 4"/>',
     full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+    cal: '<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
     liq: '<path d="M21 5h-8M21 9.5H5M21 14h-11M21 18.5h-5"/>',
     mine: '<circle cx="12" cy="12" r="8.5"/><path d="M9.5 16.5v-9h3a2.6 2.6 0 0 1 0 5.2h-3M12.6 12.7l2.6 3.8"/>',
     draw: '<path d="M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10z"/><path d="M13.5 6.5l3 3"/>',
@@ -187,7 +188,8 @@
     const rangeStatus = rangeBar.appendChild(el('div', 'ch-range-status'));
     const rangeValue = rangeStatus.appendChild(el('b'));
     const rangeDates = rangeStatus.appendChild(el('div'));
-    const dateButton = rangeBar.appendChild(el('button', 'ch-dates', 'Dates')); dateButton.type = 'button'; dateButton.setAttribute('aria-expanded', 'false');
+    const dateButton = rangeBar.appendChild(el('button', 'ch-dates')); dateButton.type = 'button'; dateButton.setAttribute('aria-expanded', 'false');
+    dateButton.innerHTML = svg(ICON.cal); dateButton.appendChild(el('span', 'ch-dates-w', 'Dates')); dateButton.title = 'Dates';   // build 183: an icon in the compact row, the word elsewhere
     const dateForm = root.appendChild(el('form', 'ch-date-form')); dateForm.hidden = true;
     const dateField = (name) => { const label = dateForm.appendChild(el('label', '', name)); const input = label.appendChild(el('input')); input.type = 'date'; input.required = true; return input; };
     const dateFrom = dateField('Start date'), dateTo = dateField('End date');
@@ -202,8 +204,14 @@
     const viewMenu = root.appendChild(el('div', 'ch-viewmenu')); viewMenu.hidden = true; viewMenu.setAttribute('role', 'menu'); viewMenu.setAttribute('aria-label', 'How much the chart shows');
     const openViews = (on) => {
       viewMenu.hidden = !on; viewButton.setAttribute('aria-expanded', String(on)); if (!on) return;
-      const b = viewButton.getBoundingClientRect(), r = root.getBoundingClientRect(); viewMenu.style.top = Math.round(b.bottom - r.top + 4) + 'px'; viewMenu.style.right = Math.max(0, Math.round(r.right - b.right)) + 'px';
+      const b = viewButton.getBoundingClientRect(), r = root.getBoundingClientRect(); viewMenu.style.top = Math.round(b.bottom - r.top + 4) + 'px';
+      if (b.left - r.left < r.width / 2) { viewMenu.style.left = Math.max(0, Math.round(b.left - r.left)) + 'px'; viewMenu.style.right = 'auto'; } else { viewMenu.style.left = 'auto'; viewMenu.style.right = Math.max(0, Math.round(r.right - b.right)) + 'px'; }   // build 183: the button may be on the left now
     };
+    if (opts.onSimple) {   // build 183: the simple line (live.js's quick chart) is a view too: no row of its own above the chart
+      const b = viewMenu.appendChild(el('button', 'ch-vsimple')); b.type = 'button'; b.setAttribute('role', 'menuitem');
+      b.appendChild(el('b', '', 'Simple line')); b.appendChild(el('small', '', 'The price as one line, by period'));
+      b.addEventListener('click', () => { openViews(false); if (root.classList.contains('is-full')) toggleFull(false); opts.onSimple(); });
+    }
     for (const k of ['clean', 'levels', 'full', 'custom']) {
       const b = viewMenu.appendChild(el('button', 'ch-view')); b.type = 'button'; b.dataset.view = k; b.setAttribute('role', 'menuitemradio');
       b.appendChild(el('b', '', k === 'custom' ? 'Custom' : VIEWS[k].name)); b.appendChild(el('small', '', k === 'custom' ? 'Your own mix of layers' : VIEWS[k].says));
@@ -214,7 +222,10 @@
     const styleBtn = {}; for (const [k, label] of STYLES) { const b = styleRow.appendChild(el('button', 'ch-style', label)); b.type = 'button'; b.dataset.style = k; b.addEventListener('click', () => { style = k; lsSet('sr.chartStyle', k); applyStyle(); }); styleBtn[k] = b; }
     const main = root.appendChild(el('div', 'ch-main'));
     const legend = main.appendChild(el('div', 'ch-legend', ''));
-    const liqKey = main.appendChild(el('div', 'ch-liqkey')); liqKey.hidden = true;   // build 182: what the bars at the right edge are, while they show
+    // build 183: what the chart says about itself sits on it, top left: the change in view (compact page), the signal (live.js), the
+    // liquidation key; the canvas's own labels keep clear of it
+    const ovl = main.appendChild(el('div', 'ch-ovl'));
+    const liqKey = ovl.appendChild(el('div', 'ch-liqkey')); liqKey.hidden = true;   // build 182: what the bars at the right edge are, while they show
     liqKey.append(document.createTextNode('Liquidations (estimate): '), el('b', 'ch-liqkey-l', 'longs ↓'), document.createTextNode(' · '), el('b', 'ch-liqkey-s', 'shorts ↑'));
     const overlay = main.appendChild(el('div', 'ch-overlay'));
     const readout = main.appendChild(el('div', 'ch-read')); readout.hidden = true; readout.setAttribute('aria-live', 'polite');   // the measure, or the point being placed: at the top, never under the finger
@@ -434,6 +445,7 @@
       ctx.font = `${Math.round(fs * r)}px Archivo, system-ui, sans-serif`; ctx.textBaseline = 'alphabetic';
       const taken = [], placed = []; let hidden = 0, short = 0;
       if (legend.textContent) taken.push({ x: 0, y: 0, w: Math.min(W, legend.offsetWidth + 12), h: 17 });   // the figures under the crosshair, top left
+      if (ovl.offsetHeight) taken.push({ x: 0, y: 0, w: Math.min(W, ovl.offsetWidth + 10), h: ovl.offsetHeight + 6 });   // build 183: the change in view, the signal, the key
       const over = (b, t, p) => b.x < t.x + t.w + p && t.x < b.x + b.w + p && b.y < t.y + t.h + 1 && t.y < b.y + b.h + 1;
       const clash = (b, soft) => b.y < 1 || b.y + b.h > H - 1 || taken.some((t) => over(b, t, 3)) || (soft && candleBoxes.some((t) => over(b, t, 0)));
       // the candles on screen: a text goes where it hides none if it can
@@ -684,6 +696,7 @@
       const ctx = sc.context, W = sc.bitmapSize.width, r = sc.verticalPixelRatio, hr = sc.horizontalPixelRatio;
       ctx.font = `${Math.round(10.5 * r)}px Archivo, system-ui, sans-serif`; ctx.lineWidth = Math.max(1, 1.3 * r);
       const WORDS = detail().words;
+      setData('drawn', drawings.length || measure || hist.length ? 1 : 0);   // build 183: undo and clear show only then (compact row)
       paintLiq(ctx, sc, WORDS); ctx.font = `${Math.round(10.5 * r)}px Archivo, system-ui, sans-serif`;
       let srcSaid = srcFrom == null ? '' : 'hidden';
       if (srcFrom != null && view !== 'clean' && bars.length && srcFrom > bars[0].time) {   // where eToro's prices start: before it, Yahoo's (faded)
@@ -1049,9 +1062,13 @@
     // height: the window in full view, the page's own height on a wide window (opts.height), else a phone-sized chart
     function sizeMain() {
       const np = +(main.dataset.panes || 1), own = opts.height ? opts.height() : 0, full = root.classList.contains('is-full');
+      const compact = !!opts.compact && !full; root.classList.toggle('is-compact', compact);
       if (full && (window.innerWidth >= 900 || (window.innerHeight <= 500 && window.innerWidth > window.innerHeight))) {   // a wide window, or a phone held sideways: every row saved goes to the chart
         if (rangeBar.parentNode !== tools) tools.append(rangeBar);
+      } else if (compact) {   // build 183: the page's chart: the view and the dates beside the time frame, at the start of the tools' row
+        const at = tools.querySelector('.av-frbtn'); if (rangeBar.previousSibling !== at || rangeBar.parentNode !== tools) tools.insertBefore(rangeBar, at ? at.nextSibling : tools.firstChild);
       } else if (rangeBar.parentNode !== root) dateForm.before(rangeBar);
+      if (compact) { if (rangeStatus.parentNode !== ovl) ovl.prepend(rangeStatus); } else if (rangeStatus.parentNode !== rangeBar) rangeBar.prepend(rangeStatus);
       // held sideways: the name, the time frames and the tools share one row; when they do not fit (the Labs chart's chips), two slim rows
       root.classList.remove('is-2row');
       if (full && window.innerHeight <= 500 && window.innerWidth > window.innerHeight && (slot.scrollWidth > slot.clientWidth + 1 || tools.scrollWidth > tools.clientWidth + 1)) root.classList.add('is-2row');
@@ -1196,6 +1213,8 @@ slot, fit: () => { sizeMain(); }, note: (t) => { noteEl.textContent = t || ''; }
       setTrades(x) { marks = Array.isArray(x) ? x : []; redraw(); },
       setMine(x) { mine = Array.isArray(x) ? x : []; bMine.hidden = !mine.length; root.dataset.mine = String(mine.length); redraw(); },
       setBench(b) { if (b === bench) return; bench = Array.isArray(b) ? b : []; if (bars.length) applyIndicators(); },
+      overlay: ovl,
+      lead(e) { tools.insertBefore(e, bClose.nextSibling); sizeMain(); },   // build 183: the page's time frame button, first in the row
       setLiq(m) { if (m === liq) return; liq = m && (m.long || m.short) ? m : null; bLiq.hidden = !liq; redraw(); },
       compareSlot, compareButton: bCompare,
       setComparison(value) {

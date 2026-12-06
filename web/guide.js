@@ -538,8 +538,15 @@
     const real = S.filter((o) => o.t !== 'CASH'), sells = real.filter((o) => o.side === 'sell').sort((a, b) => b.eur - a.eur), buys = real.filter((o) => o.side === 'buy'), cash = S.filter((o) => o.t === 'CASH');
     const moved = sells.reduce((x, o) => x + o.eur, 0) + cash.filter((o) => o.side === 'sell').reduce((x, o) => x + o.eur, 0), fees = real.reduce((x, o) => x + fee(o), 0);
     const c = card(box, 'setup', 'Set up your plan');
-    c.appendChild(el('div', 'g-line', `${p0(moved / st.total)} (${eur(moved)}) is outside the plan: ${real.length} order${real.length > 1 ? 's' : ''}, fees ≈ ${eur(fees)}. No deadline.`));
-    const tg = c.appendChild(btn(ui.setupOpen ? 'Hide the orders' : `Show the ${real.length} orders`, ui.setupOpen ? '' : 'primary', () => { ui.setupOpen = !ui.setupOpen; SRApp.renderDraw('today'); }));
+    // build 183 (Matteo: "give more space to visuals"): how much is outside the plan as a bar, the orders and fees in one line beside
+    // the button that lists them
+    const share = Math.max(0, Math.min(1, moved / st.total)), hd = c.appendChild(el('div', 'g-pbar-h'));
+    hd.appendChild(el('b', '', `${p0(share)} outside the plan`)); hd.appendChild(el('span', 'g-muted', eur(moved)));
+    const bar = c.appendChild(el('div', 'g-pbar')); bar.setAttribute('role', 'img'); bar.setAttribute('aria-label', `${p0(1 - share)} in the plan, ${p0(share)} outside it`);
+    bar.appendChild(el('i', 'g-pbar-in')).style.width = (100 * (1 - share)).toFixed(1) + '%';
+    const row = c.appendChild(el('div', 'g-pbar-row'));
+    row.appendChild(el('span', 'g-line', `${real.length} order${real.length > 1 ? 's' : ''} · fees ≈ ${eur(fees)} · no deadline`));
+    const tg = row.appendChild(btn(ui.setupOpen ? 'Hide' : 'Show', '', () => { ui.setupOpen = !ui.setupOpen; SRApp.renderDraw('today'); }));
     tg.setAttribute('aria-expanded', String(ui.setupOpen));
     if (ui.setupOpen) {
       const list = c.appendChild(el('div', 'g-ords'));
@@ -592,11 +599,12 @@
   }
   function moneyCard(box, H, st) {
     if (!st.T) return;
-    const c = card(box, 'money', 'Adding money?');
-    if (!ui.moneyOpen) {
-      c.appendChild(el('div', 'g-line g-muted', 'See what to buy with new money: no sale, so no tax.'));
-      c.appendChild(btn('Try an amount', '', () => { ui.moneyOpen = true; SRApp.renderDraw('today'); })); return;
+    if (!ui.moneyOpen) {   // build 183: closed, one line: what it is and its button
+      const c = card(box, 'money'), r = c.appendChild(el('div', 'g-pbar-row'));
+      const t = r.appendChild(el('span', 'g-line')); t.appendChild(el('b', '', 'Adding money? ')); t.appendChild(el('span', 'g-muted', 'No tax.'));
+      r.appendChild(btn('Try an amount', '', () => { ui.moneyOpen = true; SRApp.renderDraw('today'); })); return;
     }
+    const c = card(box, 'money', 'Adding money?');
     const head = c.appendChild(el('div', 'g-slide-h')), amt = head.appendChild(el('b', 'g-slide-v', eur(ui.add)));
     const x = head.appendChild(el('button', 'g-link', 'close')); x.type = 'button'; x.addEventListener('click', () => { ui.moneyOpen = false; SRApp.renderDraw('today'); });
     const sl = c.appendChild(el('input', 'g-slider')); sl.type = 'range'; sl.min = '0'; sl.max = '3000'; sl.step = '50'; sl.value = String(ui.add); sl.setAttribute('aria-label', 'Amount to add, in euros');
@@ -824,8 +832,9 @@
     // the tax so far this year and if everything were sold now (live), from tax.js; tap for the Taxes tab
     { const T = K ? K.S : null;
       if (T) { const c = card(box, 'tax'); const both = T.comb ? T.comb.tax : T.R.due.tax, all = T.combAll ? T.combAll.tax : T.R.all.tax;
-        c.appendChild(el('div', 'g-line', `Tax for ${T.y} so far: ${eurc(both)}${T.comb ? ' (Revolut and eToro)' : ''} · if you sold everything now: ${eurc(all)}`));
-        c.appendChild(btn(TL('taxes'), '', () => go('taxes'))); } }
+        // build 183: one line, the card itself opens the Taxes tab (its button only repeated the tab's name)
+        const r = c.appendChild(el('button', 'g-taxrow')); r.type = 'button'; r.addEventListener('click', () => go('taxes')); r.setAttribute('aria-label', `${TL('taxes')}: tax for ${T.y} so far ${eurc(both)}, if you sold everything now ${eurc(all)}`);
+        r.appendChild(el('span', 'g-line', `Tax for ${T.y} so far: ${eurc(both)}${T.comb ? ' (Revolut and eToro)' : ''} · if you sold everything now: ${eurc(all)}`)); r.appendChild(el('b', 'g-taxrow-go', '›')); } }
     };
     if (two) cards(box);
     const toolbar = right.appendChild(el('div', 'g-holdings-head'));
