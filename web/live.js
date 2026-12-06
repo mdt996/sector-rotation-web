@@ -9,6 +9,32 @@
 
   // ---- formatting ---------------------------------------------------------------
   const fmtP = (x) => { if (x == null || !isFinite(x)) return '—'; const a = Math.abs(x); return a >= 1000 ? d3.format(',.2f')(x) : a >= 1 ? d3.format('.2f')(x) : d3.format('.4~g')(x); };   // by size, not sign: a chart's axis below zero read "−2e+4"
+  // build 178 (Matteo, 6 Dec 2026: "So add the missing things to the charts"): the US economy's series as a chart's second line, from the
+  // nightly scan (sync repo macro.js: FRED, the Federal Reserve Bank of St. Louis; not prices: the prices stay eToro's).
+  // div: FRED's unit to the one shown (billions or millions of $ to trillions); real: a price ÷ it is the price in today's dollars;
+  // rate: drawn at its own level only (a price ÷ a yield means nothing)
+  const MACRO = {
+    M2: { short: 'M2', label: 'US money supply (M2)', unit: 'T$', div: 1000, words: ['m2', 'money', 'supply', 'liquidity'] },
+    CPI: { short: 'CPI', label: 'US consumer prices (CPI)', unit: '', div: 1, real: true, words: ['cpi', 'inflation', 'consumer', 'real'] },
+    FED: { short: 'Fed balance sheet', label: 'Fed balance sheet', unit: 'T$', div: 1e6, words: ['fed', 'balance', 'qe', 'walcl'] },
+    GDP: { short: 'GDP', label: 'US GDP', unit: 'T$', div: 1000, words: ['gdp', 'economy'] },
+    US10Y: { short: '10-year yield', label: 'US 10-year yield', unit: '%', div: 1, rate: true, words: ['10y', '10-year', 'yield', 'treasury', 'bond', 'rates'] },
+    FFR: { short: 'Fed funds', label: 'Fed funds rate', unit: '%', div: 1, rate: true, words: ['fed funds', 'ffr', 'interest', 'rate', 'rates'] },
+  };
+  const macroAsset = (k) => ({ macro: k, id: 'm:' + k, symbol: MACRO[k].short, name: MACRO[k].label });
+  const macroWords = (term) => { const T = String(term || '').toLowerCase().trim(); if (T.length < 2) return []; return Object.keys(MACRO).filter((k) => MACRO[k].words.some((w) => (T.length >= 3 && w.startsWith(T)) || T.startsWith(w))); };
+  const macroMemo = new Map();
+  async function macroOf(k) {
+    const get = () => (window.SRScreen && window.SRScreen.macro ? window.SRScreen.macro() : null);
+    let m = get();
+    if (!(m && m.s && m.s[k]) && window.SRScreen && window.SRScreen.loadWide) { await window.SRScreen.loadWide().catch(() => {}); m = get(); }
+    const s = m && m.s && m.s[k]; if (!s || !Array.isArray(s.d) || s.d.length < 2) return null;
+    const key = k + '/' + m.at; if (macroMemo.has(key)) return macroMemo.get(key);
+    const M = MACRO[k], d = s.d.map(([t, v]) => [t, v / M.div]), when = new Date(s.d[s.d.length - 1][0] * 864e5);
+    const lastWhen = s.f === 'Q' ? `Q${Math.floor(when.getUTCMonth() / 3) + 1} ${when.getUTCFullYear()}` : s.f === 'M' ? when.toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }) : when.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+    const out = { d, f: s.f, last: d[d.length - 1][1], lastWhen, label: M.label, real: !!M.real, every: { M: 'monthly', W: 'weekly', Q: 'quarterly', D: 'weekly' }[s.f] || '' };
+    macroMemo.set(key, out); return out;
+  }
   const fmtPct = (x) => { if (x == null || !isFinite(x)) return '—'; const s = d3.format('.2%')(Math.abs(x)); return (/^0\.0*%$/.test(s) ? '' : x > 0 ? '+' : '−') + s; };   // no sign on what rounds to zero
   const fmtEur = (x, signed) => { if (x == null || !isFinite(x)) return '—'; const s = d3.format(',.0f')(Math.abs(x)); return (signed && s !== '0' ? (x > 0 ? '+' : '−') : '') + '€' + s; };
   const cls = (x) => (x > 0 ? 'up' : x < 0 ? 'down' : '');
@@ -627,9 +653,17 @@
     compareInput.type = 'search'; compareInput.placeholder = 'Search for a second asset'; compareInput.setAttribute('aria-label', 'Find an asset to compare');
     const compareMode = compareRow.appendChild(el('select', 'ch-compare-mode'));
     compareMode.setAttribute('aria-label', 'Comparison view');
-    for (const [value, label] of [['returns', 'Price change'], ['ratio', 'Relative, %']]) { const opt = compareMode.appendChild(el('option', '', label)); opt.value = value; }
+    for (const [value, label] of [['returns', 'Price change'], ['ratio', 'Relative, %'], ['raw', 'Ratio'], ['level', 'Own scale']]) { const opt = compareMode.appendChild(el('option', '', label)); opt.value = value; }
     const compareClear = compareRow.appendChild(el('button', 'ch-compare-clear', 'Clear')); compareClear.type = 'button'; compareClear.hidden = true;
     const compareResults = comparePanel.appendChild(el('div', 'ch-compare-results')); compareResults.hidden = true;
+    // build 178: the US economy's series as a second line (FRED, read by the nightly scan into scan.json): shown as small buttons
+    // only while nothing is chosen and nothing typed
+    const compareEco = comparePanel.appendChild(el('div', 'ch-compare-eco')); compareEco.hidden = true;
+    compareEco.appendChild(el('span', 'ch-eco-l', 'Economy'));
+    for (const k of Object.keys(MACRO)) {
+      const b = compareEco.appendChild(el('button', 'ch-eco', MACRO[k].short)); b.type = 'button'; b.dataset.k = k; b.title = MACRO[k].label;
+      b.addEventListener('click', () => pickCompare(macroAsset(k)));
+    }
     const compareStatus = comparePanel.appendChild(el('div', 'ch-compare-status')); compareStatus.setAttribute('aria-live', 'polite');
     let compareAsset = null, compareTimer, compareSearchSeq = 0, compareSeq = 0, compareFrame = null, compareRows = null, compareKey = '', compareReady = null, compareShown = '';
     const compareDate = (t) => new Date(t * 1000).toLocaleString([], frame.sec >= 86400
@@ -645,8 +679,9 @@
     }
     function setCompareOpen(open) {
       comparePanel.hidden = !open; ch.compareButton.setAttribute('aria-expanded', String(open));
-      want(compareWho, open && compareAsset ? [compareAsset.id] : []);
+      want(compareWho, open && compareAsset && !compareAsset.macro ? [compareAsset.id] : []);
       if (open) {
+        compareEco.hidden = !!compareAsset || !!compareInput.value.trim();
         if (compareAsset) renderComparison();
         else {
           setCompareStatus(hasKeys() ? 'Compare eToro price changes from the same starting candle.' : 'Add your eToro keys in Settings to compare assets.');
@@ -660,14 +695,19 @@
     }
     function renderComparison() {
       if (comparePanel.hidden || !compareAsset || !compareRows || compareFrame !== frame) return;
-      compareRows = SRChart.quoteBars(compareRows, quotes.get(compareAsset.id), frame);
-      const data = SRChart.comparePrices(bars, compareRows, frame, { a: quotes.get(inst.id) });
-      if (!data) { clearComparison(); setCompareStatus('Not enough shared candles for this time frame.'); return; }
+      const M = compareAsset.macro ? MACRO[compareAsset.macro] : null;
+      let other, opt = {};
+      if (M) { other = SRChart.seriesBars(compareRows, bars, frame); if (M.real) opt.real = compareRows.last; }
+      else other = compareRows = SRChart.quoteBars(compareRows, quotes.get(compareAsset.id), frame);
+      const data = SRChart.comparePrices(bars, other, frame, { a: quotes.get(inst.id) }, opt);
+      if (!data) { clearComparison(); setCompareStatus(M ? `No ${M.label} for these candles.` : 'Not enough shared candles for this time frame.'); return; }
       const a = inst.symbol, b = compareAsset.symbol, mode = compareMode.value, { last } = data;
-      const key = [compareAsset.id, mode, data.start, data.points.length, last.time, last.a, last.b].join('/');
+      const key = [compareAsset.id, mode, data.start, data.points.length, last.time, last.a, last.b, data.points.filter((p) => p.y).length].join('/');
       if (key === compareKey) return;
       compareKey = key;
-      compareReady = { a, b, mode, data };
+      // Ratio's unit and words: a price ÷ CPI is the price in today's dollars; ÷ an amount in trillions, points per trillion
+      const rawTitle = M && M.real ? `${a} in ${compareRows.lastWhen} dollars` : `${a} ÷ ${M ? M.short : b}`, rawLine = M && M.real ? `${a} in ${compareRows.lastWhen} $` : rawTitle, rawUnit = M && M.real ? '$' : '';
+      compareReady = { a, b: M ? M.label : b, mode, data, unit: M ? M.unit : '', rawTitle, rawLine, rawUnit, macro: M ? compareRows : null };
       ch.setComparison(compareReady);
     }
     function showComparisonRange(shared, range) {
@@ -685,7 +725,15 @@
       compareStatus.dataset.from = String(first.time); compareStatus.dataset.to = String(last.time);
       compareStatus.replaceChildren();
       const summary = compareStatus.appendChild(el('div', 'ch-compare-summary'));
-      if (mode === 'ratio') {   // the line is a's price divided by b's, as a % of what it was on its first day: 0 is "as at the start"
+      const N = SRChart.compareNum, { lastP } = shared;
+      if (mode === 'raw' || mode === 'level') {   // build 178: the line as it is, not from a start
+        const f = mode === 'raw' ? 'r' : 'lv', unit = mode === 'raw' ? compareReady.rawUnit : compareReady.unit, ch0 = lastP[f] / first[f] - 1;
+        summary.appendChild(el('b', 'ch-compare-b', `${mode === 'raw' ? compareReady.rawTitle : b} ${N(lastP[f], unit)}`));
+        summary.appendChild(el('span', '', `${N(first[f], unit)} on ${compareDate(first.time)} (${fmtPct(ch0)})`));
+        compareStatus.appendChild(el('div', 'ch-compare-how', mode === 'level' ? `The line: ${b} at its own level, on its own scale.`
+          : compareReady.macro && compareReady.macro.real ? `The line: ${a}'s price in dollars of ${compareReady.macro.lastWhen}: each candle × (CPI of ${compareReady.macro.lastWhen} ÷ CPI of its month), so inflation is taken out.`
+            : `The line: ${a}'s price ÷ ${b}'s, as it is.`));
+      } else if (mode === 'ratio') {   // the line is a's price divided by b's, as a % of what it was on its first day: 0 is "as at the start"
         summary.appendChild(el('b', 'ch-compare-b', a + ' / ' + b + ' ' + ratio));
         const rv = last.ratio; summary.appendChild(el('span', '', Math.abs(rv) < 0.005 ? `${a} did as well as ${b}` : `${a} did ${fmtPct(Math.abs(rv) / 100).replace(/^[+−-]/, '')} ${rv > 0 ? 'better' : 'worse'} than ${b} in this view`));
         // the number above is from the first day in view; the line itself is from the first shared day, so both are said
@@ -695,20 +743,47 @@
         summary.appendChild(el('b', 'ch-compare-b', b + ' ' + bPct));
         summary.appendChild(el('span', '', lead));
       }
-      compareStatus.appendChild(el('div', '', compareDate(first.time) + ' – ' + compareDate(last.time) + ' · eToro prices in each asset’s currency'));
-      if (startsLate) compareStatus.appendChild(el('div', '', 'No shared eToro prices before ' + compareDate(data.start) + '.'));
+      const mac = compareReady.macro;
+      compareStatus.appendChild(el('div', '', compareDate(first.time) + ' – ' + compareDate(last.time) + ' · ' + (mac ? `${inst.symbol}: eToro's prices; ${mac.label}: FRED (US Federal Reserve), ${mac.every}, latest ${mac.lastWhen}, held to later candles` : 'eToro prices in each asset’s currency')));
+      const y0 = data.points.findIndex((p) => p.a != null && !p.y);
+      if (y0 > 0) compareStatus.appendChild(el('div', '', `Faded before ${compareDate(data.points[y0].time)}: Yahoo's prices for the years before eToro's.`));
+      if (startsLate) compareStatus.appendChild(el('div', '', (mac ? `No ${mac.label} before ` : 'No shared prices before ') + compareDate(data.start) + '.'));
     }
     async function loadComparison() {
       if (!compareAsset || compareFrame !== frame || !bars.length) return;
       const mine = ++compareSeq, f = frame, asset = compareAsset;
-      compareRows = null; clearComparison(); setCompareStatus('Loading ' + asset.symbol + ' candles…');
+      compareRows = null; clearComparison(); setCompareStatus('Loading ' + (asset.macro ? MACRO[asset.macro].label : asset.symbol + ' candles') + '…');
+      if (asset.macro) {
+        const m = await macroOf(asset.macro);
+        if (dead || mine !== compareSeq || frame !== f) return;
+        if (!m) { setCompareStatus(`${MACRO[asset.macro].label} comes with the nightly scan, which has not brought it to this phone yet.`); return; }
+        compareRows = m; renderComparison(); return;
+      }
       try {
         const rows = await candles(asset.id, f.iv, f.n, 2);
         if (dead || mine !== compareSeq || frame !== f) return;
-        compareRows = toBars(f.month && window.SRDeep ? window.SRDeep.months(rows, null) : rows); renderComparison();
+        const deepOk = window.SRDeep && (f.k === '1W' || f.month), ai = { id: asset.id, symbol: asset.symbol, type: asset.type };
+        const shape = (r) => toBars(f.month && window.SRDeep ? window.SRDeep.months(r, null) : r);
+        let ext = null; if (deepOk) ext = await window.SRDeep.extend(ai, rows, { store: DB, cachedOnly: true }).catch(() => null);   // older years kept on the phone at once, the rest below
+        if (dead || mine !== compareSeq || frame !== f) return;
+        compareRows = shape(ext ? ext.rows : rows); renderComparison();
+        if (deepOk) window.SRDeep.extend(ai, rows, { store: DB, prio: OPEN }).then((x) => {
+          if (dead || mine !== compareSeq || frame !== f || !x) return;
+          const nb = shape(x.rows); if (compareRows && nb.length === compareRows.length && (!nb.length || nb[0].time === compareRows[0].time)) return;
+          compareRows = nb; compareKey = ''; renderComparison();
+        }).catch(() => {});
       } catch (e) {
         if (!dead && mine === compareSeq && frame === f) setCompareStatus('Could not load ' + asset.symbol + ' candles from eToro.');
       }
+    }
+    function pickCompare(asset) {
+      compareAsset = asset; compareInput.value = asset.symbol; compareResults.hidden = true; compareClear.hidden = false; compareEco.hidden = true;
+      // a rate (the 10-year yield, the Fed funds rate) is drawn at its own level only: a price ÷ a yield means nothing
+      const rate = !!(asset.macro && MACRO[asset.macro].rate);
+      for (const o of compareMode.options) o.disabled = rate && o.value !== 'level';
+      if (rate) compareMode.value = 'level';
+      want(compareWho, asset.macro ? [] : [asset.id]);
+      loadComparison(); ch.fit();
     }
     function resetComparisonFrame() {
       ++compareSeq; compareFrame = null; compareRows = null; clearComparison();
@@ -717,20 +792,19 @@
     compareInput.addEventListener('input', () => {
       const term = compareInput.value.trim(), mine = ++compareSearchSeq;
       clearTimeout(compareTimer); compareResults.replaceChildren(); compareResults.hidden = term.length === 0;
+      compareEco.hidden = !!term || !!compareAsset;
       if (!term) return;
       compareResults.textContent = 'Searching…';
       compareTimer = setTimeout(async () => {
         const items = (await search(term).catch(() => [])).filter((x) => +x.id !== +inst.id).slice(0, 6);
         if (dead || mine !== compareSearchSeq) return;
         compareResults.replaceChildren();
-        if (!items.length) { compareResults.textContent = 'No other eToro assets found.'; return; }
+        const eco = macroWords(term);
+        for (const k of eco) { const pick = compareResults.appendChild(el('button', 'sr-res is-eco', MACRO[k].label + ' · US economy')); pick.type = 'button'; pick.addEventListener('click', () => pickCompare(macroAsset(k))); }
+        if (!items.length && !eco.length) { compareResults.textContent = 'No other eToro assets found.'; return; }
         for (const asset of items) {
           const pick = compareResults.appendChild(el('button', 'sr-res', asset.symbol + ' · ' + asset.name)); pick.type = 'button'; if (window.SRLogo) window.SRLogo.lead(pick, asset.id, asset.symbol, 22);
-          pick.addEventListener('click', () => {
-            compareAsset = asset; compareInput.value = asset.symbol; compareResults.hidden = true; compareClear.hidden = false;
-            want(compareWho, [asset.id]);
-            loadComparison(); ch.fit();
-          });
+          pick.addEventListener('click', () => pickCompare(asset));
         }
       }, 250);
     });
@@ -738,6 +812,8 @@
     compareClear.addEventListener('click', () => {
       compareAsset = null; ++compareSeq; ++compareSearchSeq; clearTimeout(compareTimer);
       compareRows = null; compareInput.value = ''; compareResults.hidden = true; compareClear.hidden = true;
+      for (const o of compareMode.options) o.disabled = false;
+      if (compareMode.value === 'level') compareMode.value = 'returns';
       clearComparison(); setCompareOpen(true);
     });
 
@@ -1549,6 +1625,6 @@
     const pl = o.isBuy ? units * (rate * conv - open * oc) : units * (open - rate) * conv;
     return { pl: Math.round(pl * 100) / 100, rate, live: true };
   }
-  window.SRLive = { _store: { keep, cache, stats2, jumpsOf },  close, preload, positionPL, liveIdOf: idOfAny, isCoin, marketOpen: (id) => marketOf(id).open, market: marketOf, marketAsk, dayChange, _mk: MK, marketLine, agoText, onMarket: (f) => marketSeen.add(f), onTick, onBack, streamState: () => ({ ok: STREAM.ok, state: STREAM.state, lastTick: STREAM.lastTick, subs: STREAM.subs.size }), tickNow: () => runTicks(false), streaming, candleStats: () => Object.assign({}, stats), views: () => [...views], open, back, isOpen: () => !!sheet() && !sheet().hidden, quotes, search, assetView, poll, candles, kept, want, openAsset, liveOf };
+  window.SRLive = { _store: { keep, cache, stats2, jumpsOf }, _macro: { MACRO, macroWords },  close, preload, positionPL, liveIdOf: idOfAny, isCoin, marketOpen: (id) => marketOf(id).open, market: marketOf, marketAsk, dayChange, _mk: MK, marketLine, agoText, onMarket: (f) => marketSeen.add(f), onTick, onBack, streamState: () => ({ ok: STREAM.ok, state: STREAM.state, lastTick: STREAM.lastTick, subs: STREAM.subs.size }), tickNow: () => runTicks(false), streaming, candleStats: () => Object.assign({}, stats), views: () => [...views], open, back, isOpen: () => !!sheet() && !sheet().hidden, quotes, search, assetView, poll, candles, kept, want, openAsset, liveOf };
   init();
 })();

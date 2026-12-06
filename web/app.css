@@ -262,6 +262,13 @@ body.chart-full .tabbar { display: none; }
 .ch-compare-results { max-height: 135px; overflow: auto; font-size: 13px; color: var(--color-fg-muted); }
 .ch-compare-results .sr-res { padding: 7px 3px; font-size: 13px; }
 .ch-compare-status { font-size: 12px; color: var(--color-fg-muted); }
+/* build 178: the US economy's series, offered while nothing is chosen */
+.ch-compare-eco { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ch-compare-eco[hidden] { display: none; }
+.ch-eco-l { font-size: 12px; color: var(--color-fg-muted); margin-right: 2px; }
+.ch-eco { font: inherit; font-size: 13px; min-height: 32px; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--color-border-line); background: var(--color-panel); color: var(--color-fg); cursor: pointer; }
+.ch-eco:focus-visible { outline: 2px solid #2962ff; outline-offset: 1px; }
+.ch-compare-results .sr-res.is-eco { font-weight: 600; }
 .ch-compare-summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; }
 .ch-compare-a { color: #2962ff; }
 .ch-compare-b { color: #a54c00; }
