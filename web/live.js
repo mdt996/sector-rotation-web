@@ -21,6 +21,29 @@
     US10Y: { short: '10-year yield', label: 'US 10-year yield', unit: '%', div: 1, rate: true, words: ['10y', '10-year', 'yield', 'treasury', 'bond', 'rates'] },
     FFR: { short: 'Fed funds', label: 'Fed funds rate', unit: '%', div: 1, rate: true, words: ['fed funds', 'ffr', 'interest', 'rate', 'rates'] },
   };
+  // build 179 (Matteo, 6 Dec 2026: "Show also liquidation maps for crypto assets"): the coins' estimated liquidation maps (sync repo
+  // liq.js, branch liq, every two hours): the list read once in 20 minutes, a coin's map when its chart opens. Not on phones without
+  // the app's GitHub link (the Worker passes the market files only)
+  const LIQ = { idx: null, at: 0, maps: new Map() };
+  async function liqOf(sym) {
+    if (!window.SRSync || !window.SRSync.getFile) return null;
+    const S = String(sym || '').toUpperCase();
+    if (!LIQ.idx || Date.now() - LIQ.at > 20 * 60e3) { LIQ.at = Date.now(); const j = await window.SRSync.getFile('liq/index.json').catch(() => null); if (j && Array.isArray(j.index)) LIQ.idx = j; }
+    const e = LIQ.idx && LIQ.idx.index.find((x) => String(x.s).toUpperCase() === S && x.src); if (!e) return null;
+    const k = LIQ.maps.get(S); if (k && k.at === e.at) return k.m;
+    const m = await window.SRSync.getFile('liq/' + S.replace(/[^A-Z0-9._-]/g, '_') + '.json').catch(() => null);
+    if (m && m.at) LIQ.maps.set(S, { at: e.at, m }); return m && m.at ? m : null;
+  }
+  // the map in words: the dollars within 10% each way, the biggest cluster of each side, where it comes from and how old it is
+  function liqSay(m, px) {
+    const M = (v) => (window.SRChart && SRChart.moneyShort ? SRChart.moneyShort(v) : '$' + Math.round(v));
+    const near = (a, f) => a.filter((x) => f(x[0])).reduce((s, x) => s + x[1], 0), big = (a) => a.reduce((b, x) => (x[1] > b[1] ? x : b), [0, 0]);
+    const L = (m.long || []).filter((x) => x[0] < px), S = (m.short || []).filter((x) => x[0] > px), bl = big(L), bs = big(S);
+    const ago = Math.max(0, Math.round((Date.now() - Date.parse(m.at)) / 60000)), when = ago < 90 ? `${ago} min ago` : `${Math.round(ago / 60)} h ago`;
+    return `Liquidation map, an estimate from ${m.src}'s futures (${when}): within 10%, ${M(near(L, (p) => p >= px * 0.9))} of longs below, ${M(near(S, (p) => p <= px * 1.1))} of shorts above`
+      + (bl[1] ? `; the largest cluster of longs at ${fmtP(bl[0])} (${M(bl[1])})` : '') + (bs[1] ? `, of shorts at ${fmtP(bs[0])} (${M(bs[1])})` : '')
+      + `. A model of positions nobody can see (leverage 5x to 100x on ${m.src}'s open interest), not advice.`;
+  }
   const macroAsset = (k) => ({ macro: k, id: 'm:' + k, symbol: MACRO[k].short, name: MACRO[k].label });
   const macroWords = (term) => { const T = String(term || '').toLowerCase().trim(); if (T.length < 2) return []; return Object.keys(MACRO).filter((k) => MACRO[k].words.some((w) => (T.length >= 3 && w.startsWith(T)) || T.startsWith(w))); };
   const macroMemo = new Map();
@@ -645,8 +668,11 @@
     const phoneH = () => { const m = box.querySelector('.ch-main'), S = page.closest('.sheet'), head = S && S.querySelector('.search-head'); if (!m) return 0;
       const above = m.getBoundingClientRect().top - page.getBoundingClientRect().top, top = head ? head.getBoundingClientRect().bottom : 0;
       return Math.round(Math.max(300, Math.min(760, window.innerHeight - top - above - 14))); };
-    const ch = SRChart.create(box, { id: inst.id, priceFormat: fmtP, onFull, onRange: showComparisonRange, onCompare: () => setCompareOpen(comparePanel.hidden), height: () => (opts.embed && window.innerWidth >= 1100 ? Math.max(400, window.innerHeight - 380) : page.classList.contains('is-wide') ? Math.max(460, window.innerHeight - 250) : phone() ? phoneH() : 0), onPick: (hit) => showPick(hit), onPan: () => { if (pickBox && !pickBox.hidden) pickBox.hidden = true; }, onHover: (bar) => { hovering = !!bar; if (!bar) header(); } });
+    const coinLike = /crypto/i.test(String(inst.type || inst.cls || '')) || (+inst.id >= 100000 && +inst.id < 200000);   // eToro's coins: ids 100000 to 100594 (Dec 2026)
+    const ch = SRChart.create(box, { id: inst.id, coin: coinLike, priceFormat: fmtP, onFull, onRange: showComparisonRange, onCompare: () => setCompareOpen(comparePanel.hidden), height: () => (opts.embed && window.innerWidth >= 1100 ? Math.max(400, window.innerHeight - 380) : page.classList.contains('is-wide') ? Math.max(460, window.innerHeight - 250) : phone() ? phoneH() : 0), onPick: (hit) => showPick(hit), onPan: () => { if (pickBox && !pickBox.hidden) pickBox.hidden = true; }, onHover: (bar) => { hovering = !!bar; if (!bar) header(); } });
 
+    let liqMap = null;
+    if (coinLike) liqOf(inst.symbol).then((m) => { if (dead || !m) return; liqMap = m; ch.setLiq(m); drawTA(); }).catch(() => {});
     const comparePanel = ch.compareSlot;
     const compareRow = comparePanel.appendChild(el('div', 'ch-compare-row'));
     const compareInput = compareRow.appendChild(el('input', 'ch-compare-input'));
@@ -1035,6 +1061,7 @@
       const G = (window.SR_TASTATS || {}).by || {}, B = taBt, q = live(), px = q ? q.price : A.price, pc = (x) => (x >= 0 ? '+' : '−') + Math.abs(x * 100).toFixed(1) + '%', p0 = (x) => Math.round(x * 100) + '%';
       taBox.appendChild(el('div', 'ta-h', 'Technical analysis' + (frame.k === '1D' ? '' : ' · daily candles')));
       if (deepNote && (frame.k === '1W' || frame.month)) taBox.appendChild(el('div', 'ta-line ta-muted ta-src', deepNote));
+      if (liqMap) taBox.appendChild(el('div', 'ta-line ta-muted ta-liq', liqSay(liqMap, bars.length ? bars[bars.length - 1].close : liqMap.px)));
       taBox.appendChild(el('div', 'ta-line', `${A.above200 == null ? 'No 200-day average yet' : (A.above200 ? 'Above' : 'Below') + ' its 200-day average'}, ${A.above50 ? 'above' : 'below'} its 50-day · RSI ${Math.round(A.rsi)} · 5 days ${pc(A.chg5)} · 20 days ${pc(A.chg20)}`));
       if (A.young) taBox.appendChild(el('div', 'ta-line ta-muted', `Young asset: ${A.days} days of history. Levels and signals are read from what exists; its own history test needs about 16 months.`));
       for (const S of shapes) {   // folded, as everything here: tap to see what the shape is and what such shapes did before

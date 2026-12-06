@@ -12,7 +12,7 @@
   const css = (n, fb) => (getComputedStyle(document.documentElement).getPropertyValue(n) || '').trim() || fb;
   const FIB = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
   const FIB_COLORS = ['#787b86', '#f23645', '#ff9800', '#4caf50', '#089981', '#00bcd4', '#787b86'];
-  const IND_DEFAULT = { ma20: false, ma50: true, ma200: true, bb: false, rsi: true, macd: false, vol: true, zones: false, fair: false, sr: true, tl: true, sig: true, rs: true, pos: true, ev: true, mine: false }; // a clean chart: two averages, RSI, the nearest levels
+  const IND_DEFAULT = { ma20: false, ma50: true, ma200: true, bb: false, rsi: true, macd: false, vol: true, zones: false, fair: false, sr: true, tl: true, sig: true, rs: true, pos: true, ev: true, mine: false, liq: true }; // a clean chart: two averages, RSI, the nearest levels
   const ICON = {
     cursor: '<path d="M5 3l14 8-6 1.5L10 19z"/>',
     measure: '<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>',
@@ -94,6 +94,7 @@
     });
     return count > 1 ? { points, start: base.time, last } : null;
   }
+  const moneyShort = (v) => (v >= 1e9 ? '$' + (v / 1e9).toFixed(1) + 'B' : v >= 1e6 ? '$' + (v / 1e6).toFixed(v >= 1e8 ? 0 : 1) + 'M' : v >= 1e3 ? '$' + Math.round(v / 1e3) + 'K' : '$' + Math.round(v));
   const comparePct = (v) => (v >= 0.005 ? '+' : '') + (Math.abs(v) < 0.005 ? '0.00' : v.toFixed(2)) + '%';
   // a ratio or a level as it is: four significant digits (1.624, 0.0312, 6,812), a unit where the series has one
   const sig4 = (v) => { if (!Number.isFinite(v)) return '—'; const a = Math.abs(v); return a >= 1000 ? Math.round(v).toLocaleString('en-US') : v.toPrecision(4).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, ''); };
@@ -126,7 +127,7 @@
     opts = opts || {};
     const fmtP = opts.priceFormat || ((x) => String(x));
     const key = 'sr.draw.' + (opts.id || 'x');
-    let autos = [], marks = [], bench = [], posn = null, events = [], mine = [], mineDrawn = 0;   // mine: your own trades on Revolut   // bench: the S&P 500's candles of the same size; posn: the demo account's trade; events: dates ahead (results)
+    let autos = [], marks = [], bench = [], posn = null, events = [], mine = [], mineDrawn = 0, liq = null;   // mine: your own trades on Revolut   // bench: the S&P 500's candles of the same size; posn: the demo account's trade; events: dates ahead (results)
     let comparison = null;
     let drawings = lsGet(key, []), tool = 'cursor', draft = null, measure = null, bars = [], frame = { sec: 86400, show: 160 };
     let sel = null, drag = null, hist = [], guide = null, lastColor = DCOL[0], paneH = 300;   // sel: the selected drawing (its index, or 'm' for the measure); guide: the point being placed or moved
@@ -140,11 +141,11 @@
     // (tap a line to read what it is), 1 short names, 2 everything written out; marks: the trades on an account's chart, 0 none, 1 dots, 2 dots with their figures
     // where there is room). The list of layers stays, for a mix of your own: ticking one there makes the view "Custom".
     const ACCOUNT = !!opts.account;   // the value of an account, not the price of an asset
-    const OFF = { ma20: false, ma50: false, ma200: false, bb: false, rsi: false, macd: false, vol: false, zones: false, fair: false, sr: false, tl: false, sig: false, rs: false, pos: false, ev: false };
+    const OFF = { ma20: false, ma50: false, ma200: false, bb: false, rsi: false, macd: false, vol: false, zones: false, fair: false, sr: false, tl: false, sig: false, rs: false, pos: false, ev: false, liq: false };
     const VIEWS = {
       clean: { name: 'Clean', says: ACCOUNT ? 'The value alone' : 'The price alone', ind: OFF, tl: 0, lv: 0, words: 0, marks: 0 },
-      levels: { name: 'Levels', says: ACCOUNT ? 'Where trades opened and closed' : 'Trendlines, support, resistance, fair value', ind: Object.assign({}, OFF, ACCOUNT ? {} : { ma200: true, sr: true, tl: true, pos: true, fair: true }), tl: 3, lv: 1, words: 0, marks: 1 },
-      full: { name: 'Full', says: ACCOUNT ? 'Trades with their results, averages, RSI' : 'Everything: averages, volume, RSI, signals', ind: Object.assign({}, OFF, { ma50: true, ma200: true, vol: true, sr: true, tl: true, sig: true, pos: true, ev: true, rsi: true, rs: true, fair: true }), tl: 6, lv: 2, words: 2, marks: 2 },
+      levels: { name: 'Levels', says: ACCOUNT ? 'Where trades opened and closed' : 'Trendlines, support, resistance, fair value', ind: Object.assign({}, OFF, ACCOUNT ? {} : { ma200: true, sr: true, tl: true, pos: true, fair: true, liq: true }), tl: 3, lv: 1, words: 0, marks: 1 },
+      full: { name: 'Full', says: ACCOUNT ? 'Trades with their results, averages, RSI' : 'Everything: averages, volume, RSI, signals', ind: Object.assign({}, OFF, { ma50: true, ma200: true, vol: true, sr: true, tl: true, sig: true, pos: true, ev: true, rsi: true, rs: true, fair: true, liq: !ACCOUNT }), tl: 6, lv: 2, words: 2, marks: 2 },
     };
     // (the views changed meaning on 21 Nov 2026, Clean became the price alone: every device starts again from Clean, once)
     if (lsGet('sr.chartViewV', 0) !== 2) { lsSet('sr.chartViewV', 2); lsSet('sr.chartView', 'clean'); }
@@ -212,7 +213,9 @@
     eColor.setAttribute('aria-label', 'Colour'); eColor.title = 'Colour'; eColor.appendChild(el('i', 'ch-swatch'));
     const menu = root.appendChild(el('div', 'ch-menu')); menu.hidden = true;
     const IND_LABEL = { ma20: 'MA 20', ma50: 'MA 50', ma200: 'MA 200', bb: 'Bollinger (20, 2)', rsi: 'RSI (14)', macd: 'MACD (12, 26, 9)', vol: 'Volume', zones: '2-year range bands', fair: 'Fundamental fair value', sr: 'Support, resistance and action levels', tl: 'Trendlines, wedges and gaps', sig: 'Buy and sell entries with their outcome', rs: 'Strength against the S&P 500', pos: 'Your demo trade: entry, stop, target', ev: 'Next results date' };
+    IND_LABEL.liq = 'Liquidation map (estimate)';
     for (const k of Object.keys(IND_LABEL)) {
+      if (k === 'liq' && !opts.coin) continue;   // a coin's chart only (build 179)
       const lab = menu.appendChild(el('label', 'ch-opt')); const c = lab.appendChild(el('input')); c.type = 'checkbox'; c.checked = !!ind[k]; c.dataset.k = k;
       lab.appendChild(document.createTextNode(' ' + IND_LABEL[k]));
       c.addEventListener('change', () => { ind[k] = c.checked; view = 'custom'; lsSet('sr.chartView', view); lsSet('sr.ind3', ind); syncView(); applyIndicators(); });
@@ -618,10 +621,39 @@
       for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; }
       return c;
     }
+    // build 179 (Matteo, 6 Dec 2026: "Show also liquidation maps for crypto assets"): the estimated liquidations (sync repo liq.js, from
+    // Binance's or OKX's futures) as bars from the right edge, longs below the price (red: liquidated if it falls to them), shorts above
+    // (green: if it rises); a level the price has reached since the map was made is gone (eToro's candles since then); the biggest of
+    // each side in view is named in the Full view
+    function paintLiq(ctx, sc, WORDS) {
+      if (!liq || !ind.liq || !opts.coin || !bars.length) { if (root.dataset.liq) delete root.dataset.liq; return; }
+      const W = sc.bitmapSize.width, H = sc.bitmapSize.height, r = sc.verticalPixelRatio, hr = sc.horizontalPixelRatio, since = Date.parse(liq.at) / 1000;
+      let lo = Infinity, hi = -Infinity; for (let i = bars.length - 1; i >= 0 && bars[i].time + (frame.sec || 0) > since; i--) { lo = Math.min(lo, bars[i].low); hi = Math.max(hi, bars[i].high); }
+      const L = (liq.long || []).filter((x) => !(x[0] >= lo)), S = (liq.short || []).filter((x) => !(x[0] <= hi));
+      // the levels summed in rows of 4 px, so the bars read at any zoom (a level is 0.25% of the price: under a pixel on a year's chart)
+      const ROW = 4, seen = (a) => { const m = new Map(); for (const [p, v] of a) { const y = yOf(p); if (y == null || y < 0 || y * r > H) continue; const k = Math.round(y / ROW), e = m.get(k) || [0, 0, 0]; e[0] += v; if (v > e[2]) { e[1] = p; e[2] = v; } m.set(k, e); } return [...m.entries()].map(([k, e]) => [e[1], e[0], k * ROW]); };
+      const vl = seen(L), vs = seen(S), max = Math.max(1, ...vl.map((x) => x[1]), ...vs.map((x) => x[1]));
+      const len = Math.min(W * 0.32, 180 * hr), dk = dark();
+      ctx.save();
+      for (const [a, col] of [[vl, dk ? 'rgba(255,82,82,0.5)' : 'rgba(229,57,53,0.42)'], [vs, dk ? 'rgba(38,198,160,0.5)' : 'rgba(0,150,110,0.4)']]) {
+        ctx.fillStyle = col;
+        for (const [, v, y] of a) { const w = Math.max(2 * hr, len * v / max); ctx.fillRect(W - w, (y - ROW / 2 + 0.4) * r, w, (ROW - 0.8) * r); }
+      }
+      if (WORDS >= 1) {   // the biggest of each side in view, named
+        ctx.font = `${Math.round(10 * r)}px Archivo, system-ui, sans-serif`; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+        for (const [a, word, col] of [[vl, 'longs', dk ? '#ff8a80' : '#c62828'], [vs, 'shorts', dk ? '#64ffda' : '#00796b']]) {
+          const b = a.reduce((m, x) => (x[1] > m[1] ? x : m), [0, 0, null]); if (b[2] == null) continue;
+          ctx.fillStyle = col; ctx.fillText(`${moneyShort(b[1])} ${word}`, W - len * b[1] / max - 4 * hr, b[2] * r);
+        }
+      }
+      ctx.restore();
+      root.dataset.liq = `${vl.length}/${vs.length}`;   // for the checks: the levels drawn below and above
+    }
     function drawShapes(sc) {
       const ctx = sc.context, W = sc.bitmapSize.width, r = sc.verticalPixelRatio, hr = sc.horizontalPixelRatio;
       ctx.font = `${Math.round(10.5 * r)}px Archivo, system-ui, sans-serif`; ctx.lineWidth = Math.max(1, 1.3 * r);
       const WORDS = detail().words;
+      paintLiq(ctx, sc, WORDS); ctx.font = `${Math.round(10.5 * r)}px Archivo, system-ui, sans-serif`;
       let srcSaid = srcFrom == null ? '' : 'hidden';
       if (srcFrom != null && view !== 'clean' && bars.length && srcFrom > bars[0].time) {   // where eToro's prices start: before it, Yahoo's (faded)
         const x = xOf(srcFrom), H = sc.bitmapSize.height;
@@ -1147,6 +1179,7 @@ slot, fit: () => { sizeMain(); }, note: (t) => { noteEl.textContent = t || ''; }
       setTrades(x) { marks = Array.isArray(x) ? x : []; redraw(); },
       setMine(x) { mine = Array.isArray(x) ? x : []; bMine.hidden = !mine.length; root.dataset.mine = String(mine.length); redraw(); },
       setBench(b) { if (b === bench) return; bench = Array.isArray(b) ? b : []; if (bars.length) applyIndicators(); },
+      setLiq(m) { if (m === liq) return; liq = m && (m.long || m.short) ? m : null; redraw(); },
       compareSlot, compareButton: bCompare,
       setComparison(value) {
         if (value === comparison) return;
@@ -1163,5 +1196,5 @@ slot, fit: () => { sizeMain(); }, note: (t) => { noteEl.textContent = t || ''; }
       destroy() { dead = true; window.removeEventListener('sr-chartlog', onLog); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', escape, true); if (rangeFrame !== null) cancelAnimationFrame(rangeFrame); document.body.classList.remove('chart-full'); try { chart.remove(); } catch (e) { /* gone */ } },
     };
   }
-  window.SRChart = { create, sma, ema, rsi, comparePrices, comparisonWindow, quoteBars, compareNum, seriesBars };
+  window.SRChart = { create, sma, ema, rsi, comparePrices, comparisonWindow, quoteBars, compareNum, seriesBars, moneyShort };
 })();
