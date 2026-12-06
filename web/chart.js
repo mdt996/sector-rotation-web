@@ -12,7 +12,7 @@
   const css = (n, fb) => (getComputedStyle(document.documentElement).getPropertyValue(n) || '').trim() || fb;
   const FIB = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
   const FIB_COLORS = ['#787b86', '#f23645', '#ff9800', '#4caf50', '#089981', '#00bcd4', '#787b86'];
-  const IND_DEFAULT = { ma20: false, ma50: true, ma200: true, bb: false, rsi: true, macd: false, vol: true, zones: false, fair: false, sr: true, tl: true, sig: true, rs: true, pos: true, ev: true, mine: false, liq: true }; // a clean chart: two averages, RSI, the nearest levels
+  const IND_DEFAULT = { ma20: false, ma50: true, ma200: true, bb: false, rsi: true, macd: false, vol: true, zones: false, fair: false, sr: true, tl: true, sig: true, rs: true, pos: true, ev: true, mine: false }; // a clean chart: two averages, RSI, the nearest levels
   const ICON = {
     cursor: '<path d="M5 3l14 8-6 1.5L10 19z"/>',
     measure: '<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>',
@@ -25,6 +25,7 @@
     clear: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
     compare: '<path d="M3 18l6-6 4 3 8-9M3 15l5 2 6-8 7 4"/>',
     full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+    liq: '<path d="M21 5h-8M21 9.5H5M21 14h-11M21 18.5h-5"/>',
     mine: '<circle cx="12" cy="12" r="8.5"/><path d="M9.5 16.5v-9h3a2.6 2.6 0 0 1 0 5.2h-3M12.6 12.7l2.6 3.8"/>',
     draw: '<path d="M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10z"/><path d="M13.5 6.5l3 3"/>',
     ray: '<path d="M4 18L21 5"/><circle cx="4" cy="18" r="2"/><circle cx="11" cy="12.7" r="2"/>',
@@ -141,11 +142,11 @@
     // (tap a line to read what it is), 1 short names, 2 everything written out; marks: the trades on an account's chart, 0 none, 1 dots, 2 dots with their figures
     // where there is room). The list of layers stays, for a mix of your own: ticking one there makes the view "Custom".
     const ACCOUNT = !!opts.account;   // the value of an account, not the price of an asset
-    const OFF = { ma20: false, ma50: false, ma200: false, bb: false, rsi: false, macd: false, vol: false, zones: false, fair: false, sr: false, tl: false, sig: false, rs: false, pos: false, ev: false, liq: false };
+    const OFF = { ma20: false, ma50: false, ma200: false, bb: false, rsi: false, macd: false, vol: false, zones: false, fair: false, sr: false, tl: false, sig: false, rs: false, pos: false, ev: false };
     const VIEWS = {
       clean: { name: 'Clean', says: ACCOUNT ? 'The value alone' : 'The price alone', ind: OFF, tl: 0, lv: 0, words: 0, marks: 0 },
-      levels: { name: 'Levels', says: ACCOUNT ? 'Where trades opened and closed' : 'Trendlines, support, resistance, fair value', ind: Object.assign({}, OFF, ACCOUNT ? {} : { ma200: true, sr: true, tl: true, pos: true, fair: true, liq: true }), tl: 3, lv: 1, words: 0, marks: 1 },
-      full: { name: 'Full', says: ACCOUNT ? 'Trades with their results, averages, RSI' : 'Everything: averages, volume, RSI, signals', ind: Object.assign({}, OFF, { ma50: true, ma200: true, vol: true, sr: true, tl: true, sig: true, pos: true, ev: true, rsi: true, rs: true, fair: true, liq: !ACCOUNT }), tl: 6, lv: 2, words: 2, marks: 2 },
+      levels: { name: 'Levels', says: ACCOUNT ? 'Where trades opened and closed' : 'Trendlines, support, resistance, fair value', ind: Object.assign({}, OFF, ACCOUNT ? {} : { ma200: true, sr: true, tl: true, pos: true, fair: true }), tl: 3, lv: 1, words: 0, marks: 1 },
+      full: { name: 'Full', says: ACCOUNT ? 'Trades with their results, averages, RSI' : 'Everything: averages, volume, RSI, signals', ind: Object.assign({}, OFF, { ma50: true, ma200: true, vol: true, sr: true, tl: true, sig: true, pos: true, ev: true, rsi: true, rs: true, fair: true }), tl: 6, lv: 2, words: 2, marks: 2 },
     };
     // (the views changed meaning on 21 Nov 2026, Clean became the price alone: every device starts again from Clean, once)
     if (lsGet('sr.chartViewV', 0) !== 2) { lsSet('sr.chartViewV', 2); lsSet('sr.chartView', 'clean'); }
@@ -155,6 +156,7 @@
     let trend = null, trendKey = '', trendShown = [], levelsShown = [], hostMarks = [], hostMarkApi = null, marksKey = '';   // the trendlines of every size (a function of what is on screen, from live.js), those this zoom shows, and the levels drawn
 
     const root = container.appendChild(el('div', 'ch'));
+    const setData = (k, v) => { v = String(v); if (root.dataset[k] !== v) root.dataset[k] = v; };   // build 182: a data attribute written only when it changes
     const slot = root.appendChild(el('div', 'ch-slot'));   // name, price and timeframes, shown in full view
     const tools = root.appendChild(el('div', 'ch-tools'));
     const btn = (k, title) => { const b = tools.appendChild(el('button', 'ch-btn')); b.type = 'button'; b.title = title; b.setAttribute('aria-label', title); b.innerHTML = svg(ICON[k]); b.dataset.k = k; return b; };
@@ -169,6 +171,13 @@
     const bMine = btn('mine', 'My trades on Revolut'); bMine.hidden = true; bMine.classList.add('ch-mine');
     bMine.setAttribute('aria-pressed', String(!!ind.mine));
     bMine.addEventListener('click', () => { ind.mine = !ind.mine; lsSet('sr.ind3', ind); bMine.setAttribute('aria-pressed', String(ind.mine)); hint.textContent = ind.mine ? 'Your trades on Revolut: B bought, S sold.' : ''; redraw(); });
+    // build 182 (Matteo, 6 Dec 2026: "I don't understand where is the liquidation map for cryptos"): the map was a layer the Levels and
+    // Full views switched on, and charts open in Clean, so nobody saw it. Now a coin's chart has its own button with the word on it
+    // (shown once a map is read), on or off in every view and kept on this device (sr.liqOn, NEW KEY, never rename); the views leave it
+    let liqOn = lsGet('sr.liqOn', false) === true;
+    const bLiq = btn('liq', 'Liquidation map (estimate)'); bLiq.hidden = true; bLiq.classList.add('ch-liqbtn'); bLiq.appendChild(el('span', '', 'Liquidations'));
+    bLiq.setAttribute('aria-pressed', String(liqOn));
+    bLiq.addEventListener('click', () => { liqOn = !liqOn; lsSet('sr.liqOn', liqOn); bLiq.setAttribute('aria-pressed', String(liqOn)); redraw(); });
 
     const bInd = btn('ind', 'Indicators'), bUndo = btn('undo', 'Undo last drawing'), bClear = btn('clear', 'Clear drawings'), bFull = btn('full', 'Fullscreen');
     const bClose = el('button', 'ch-close'); bClose.append(el('span', '', '✕'), el('span', 'ch-close-w', ' Close')); bClose.type = 'button'; bClose.setAttribute('aria-label', 'Close the full view'); tools.insertBefore(bClose, tools.firstChild);   // the way back from the full view, always first in the bar
@@ -205,6 +214,8 @@
     const styleBtn = {}; for (const [k, label] of STYLES) { const b = styleRow.appendChild(el('button', 'ch-style', label)); b.type = 'button'; b.dataset.style = k; b.addEventListener('click', () => { style = k; lsSet('sr.chartStyle', k); applyStyle(); }); styleBtn[k] = b; }
     const main = root.appendChild(el('div', 'ch-main'));
     const legend = main.appendChild(el('div', 'ch-legend', ''));
+    const liqKey = main.appendChild(el('div', 'ch-liqkey')); liqKey.hidden = true;   // build 182: what the bars at the right edge are, while they show
+    liqKey.append(document.createTextNode('Liquidations (estimate): '), el('b', 'ch-liqkey-l', 'longs ↓'), document.createTextNode(' · '), el('b', 'ch-liqkey-s', 'shorts ↑'));
     const overlay = main.appendChild(el('div', 'ch-overlay'));
     const readout = main.appendChild(el('div', 'ch-read')); readout.hidden = true; readout.setAttribute('aria-live', 'polite');   // the measure, or the point being placed: at the top, never under the finger
     const editBar = main.appendChild(el('div', 'ch-edit')); editBar.hidden = true; editBar.setAttribute('role', 'toolbar'); editBar.setAttribute('aria-label', 'The selected drawing');
@@ -213,9 +224,7 @@
     eColor.setAttribute('aria-label', 'Colour'); eColor.title = 'Colour'; eColor.appendChild(el('i', 'ch-swatch'));
     const menu = root.appendChild(el('div', 'ch-menu')); menu.hidden = true;
     const IND_LABEL = { ma20: 'MA 20', ma50: 'MA 50', ma200: 'MA 200', bb: 'Bollinger (20, 2)', rsi: 'RSI (14)', macd: 'MACD (12, 26, 9)', vol: 'Volume', zones: '2-year range bands', fair: 'Fundamental fair value', sr: 'Support, resistance and action levels', tl: 'Trendlines, wedges and gaps', sig: 'Buy and sell entries with their outcome', rs: 'S&P 500 line (same start)', pos: 'Your demo trade: entry, stop, target', ev: 'Next results date' };
-    IND_LABEL.liq = 'Liquidation map (estimate)';
     for (const k of Object.keys(IND_LABEL)) {
-      if (k === 'liq' && !opts.coin) continue;   // a coin's chart only (build 179)
       const lab = menu.appendChild(el('label', 'ch-opt')); const c = lab.appendChild(el('input')); c.type = 'checkbox'; c.checked = !!ind[k]; c.dataset.k = k;
       lab.appendChild(document.createTextNode(' ' + IND_LABEL[k]));
       c.addEventListener('change', () => { ind[k] = c.checked; view = 'custom'; lsSet('sr.chartView', view); lsSet('sr.ind3', ind); syncView(); applyIndicators(); });
@@ -294,7 +303,7 @@
     const line = (color, w, pane) => chart.addSeries(LW().LineSeries, { color, lineWidth: w || 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }, pane || 0);
     const S = {}; // indicator series
     const scale = chart.timeScale(), datesUTC = () => frame.sec >= 86400;
-    let rangeFrame = null, compareDataShown = null, compareBaseShown = null, compareBase = null, rsData = null;
+    let settleTimer = null, rangeFrame = null, compareDataShown = null, compareBaseShown = null, compareBase = null, rsData = null;
     const rangeDate = (t) => fmt(datesUTC() ? 'range-day' : 'range-time', datesUTC()
       ? { dateStyle: 'medium', timeZone: 'UTC' } : { dateStyle: 'short', timeStyle: 'short' }).format(new Date(t * 1000));
     function visiblePrices() {
@@ -338,11 +347,15 @@
         const moved = range && range.first.time < range.last.time && range.first.close > 0;
         const lab = moved ? (opts.rangeLabel || 'Price change') + ' in view: ' : '', val = moved ? comparePct((range.last.close / range.first.close - 1) * 100) : 'Fewer than two prices in view';
         const dates = moved ? rangeDate(range.first.time) + ' – ' + rangeDate(range.last.time) : '';
-        if (rangeValue.textContent !== lab + val) { rangeValue.replaceChildren(); if (lab) rangeValue.appendChild(el('span', 'ch-rl', lab)); rangeValue.appendChild(document.createTextNode(val)); }   // the words apart: a phone's full view leaves them out
+        if (rangeValue.textContent !== lab + val) { const [sp, tx] = rangeValue.__parts || (rangeValue.__parts = [el('span', 'ch-rl', ''), document.createTextNode('')]); if (sp.textContent !== lab) sp.textContent = lab; tx.nodeValue = val; if (lab ? rangeValue.firstChild !== sp : rangeValue.firstChild !== tx) rangeValue.replaceChildren(...(lab ? [sp, tx] : [tx])); }   // build 182: the text changed, not the elements (a drag wrote them anew on every frame)   // the words apart: a phone's full view leaves them out
         if (rangeDates.textContent !== dates) rangeDates.textContent = dates;
-        const shared = comparison && comparisonWindow(comparison.data, range);
-        syncCompareLines(shared, range);
-        if (opts.onRange) opts.onRange(shared, range);
+        // build 182 (Matteo, 6 Dec 2026: "When I am on this page and I drag the chart around I see the app bugging a bit"): a line that
+        // starts at the first candle in view (the comparison, the S&P 500's) was drawn again, whole, on almost every frame of a drag, and
+        // the comparison's words with it; now once the chart has been still for 150 ms (at once the first time)
+        clearTimeout(settleTimer);
+        const settle = () => { settleTimer = null; if (dead) return; const r = visiblePrices(), shared = comparison && comparisonWindow(comparison.data, r); syncCompareLines(shared, r); if (opts.onRange) opts.onRange(shared, r); };
+        if ((comparison && comparison.data !== compareDataShown) || (S.rs && rsData && rsShown == null)) settle();   // new data: at once
+        else settleTimer = setTimeout(settle, 150);
       });
     }
     function toggleDates(open) {
@@ -447,7 +460,7 @@
         else { if (L.bg) { ctx.fillStyle = dark() ? 'rgba(22,24,30,0.86)' : 'rgba(255,255,255,0.88)'; roundRect(ctx, b.x * hr, b.y * r, b.w * hr, b.h * r, 3 * r); ctx.fill(); }
           ctx.fillStyle = col; ctx.fillText(t, (b.x + (L.bg ? 5 : 1)) * hr, (b.y + b.h - 4) * r); }
       }
-      root.__labels = placed; root.dataset.labels = String(placed.length); root.dataset.labelsShort = String(short); root.dataset.labelsLeft = String(hidden);   // for the tests
+      root.__labels = placed; setData('labels', placed.length); setData('labelsShort', short); setData('labelsLeft', hidden);   // for the tests (written only when changed)
       LB = [];
     }
     function drawBands(sc) {
@@ -552,7 +565,7 @@
       if (!trend || !ind.tl || !bars.length) return (trendShown = []);
       const vr = chart.timeScale().getVisibleLogicalRange(), n = bars.length, from = vr ? Math.max(0, Math.floor(vr.from)) : 0, to = vr ? Math.min(n - 1, Math.ceil(vr.to)) : n - 1;
       const D = detail(), full = D.words >= 2, max = D.tl + (main.clientWidth >= 700 ? 1 : 0), key = `${from}|${to}|${max}|${n}|${full}`;
-      if (key !== trendKey) { trendKey = key; try { trendShown = trend(from, to, max, full) || []; } catch (e) { trendShown = []; } root.dataset.lines = String(trendShown.length); }
+      if (key !== trendKey) { trendKey = key; try { trendShown = trend(from, to, max, full) || []; } catch (e) { trendShown = []; } setData('lines', trendShown.length); }
       return trendShown;
     }
     // where a trend line or a ray is drawn on screen, left to right (a ray runs on to the edge it points to); null if off the chart
@@ -639,28 +652,33 @@
     // (green: if it rises); a level the price has reached since the map was made is gone (eToro's candles since then); the biggest of
     // each side in view is named in the Full view
     function paintLiq(ctx, sc, WORDS) {
-      if (!liq || !ind.liq || !opts.coin || !bars.length) { if (root.dataset.liq) delete root.dataset.liq; return; }
+      if (!liq || !liqOn || !opts.coin || !bars.length) { if (root.dataset.liq) delete root.dataset.liq; if (root.dataset.liqLab != null) delete root.dataset.liqLab; if (!liqKey.hidden) liqKey.hidden = true; return; }
+      if (liqKey.hidden) liqKey.hidden = false;
       const W = sc.bitmapSize.width, H = sc.bitmapSize.height, r = sc.verticalPixelRatio, hr = sc.horizontalPixelRatio, since = Date.parse(liq.at) / 1000;
-      let lo = Infinity, hi = -Infinity; for (let i = bars.length - 1; i >= 0 && bars[i].time + (frame.sec || 0) > since; i--) { lo = Math.min(lo, bars[i].low); hi = Math.max(hi, bars[i].high); }
+      // what the price has reached since the map was made: the price now, and the candles that began after it (build 182: a day's or a
+      // week's candle that began before the map counted whole, and wiped levels made after the price had been there)
+      const now = bars[bars.length - 1].close; let lo = now > 0 ? now : Infinity, hi = now > 0 ? now : -Infinity;
+      for (let i = bars.length - 1; i >= 0 && bars[i].time >= since; i--) { lo = Math.min(lo, bars[i].low); hi = Math.max(hi, bars[i].high); }
       const L = (liq.long || []).filter((x) => !(x[0] >= lo)), S = (liq.short || []).filter((x) => !(x[0] <= hi));
       // the levels summed in rows of 4 px, so the bars read at any zoom (a level is 0.25% of the price: under a pixel on a year's chart)
       const ROW = 4, seen = (a) => { const m = new Map(); for (const [p, v] of a) { const y = yOf(p); if (y == null || y < 0 || y * r > H) continue; const k = Math.round(y / ROW), e = m.get(k) || [0, 0, 0]; e[0] += v; if (v > e[2]) { e[1] = p; e[2] = v; } m.set(k, e); } return [...m.entries()].map(([k, e]) => [e[1], e[0], k * ROW]); };
       const vl = seen(L), vs = seen(S), max = Math.max(1, ...vl.map((x) => x[1]), ...vs.map((x) => x[1]));
-      const len = Math.min(W * 0.32, 180 * hr), dk = dark();
+      const len = Math.min(W * 0.4, 220 * hr), dk = dark();
       ctx.save();
-      for (const [a, col] of [[vl, dk ? 'rgba(255,82,82,0.5)' : 'rgba(229,57,53,0.42)'], [vs, dk ? 'rgba(38,198,160,0.5)' : 'rgba(0,150,110,0.4)']]) {
+      for (const [a, col] of [[vl, dk ? 'rgba(255,82,82,0.58)' : 'rgba(229,57,53,0.5)'], [vs, dk ? 'rgba(38,198,160,0.58)' : 'rgba(0,150,110,0.48)']]) {
         ctx.fillStyle = col;
         for (const [, v, y] of a) { const w = Math.max(2 * hr, len * v / max); ctx.fillRect(W - w, (y - ROW / 2 + 0.4) * r, w, (ROW - 0.8) * r); }
       }
-      if (WORDS >= 1) {   // the biggest of each side in view, named
-        ctx.font = `${Math.round(10 * r)}px Archivo, system-ui, sans-serif`; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-        for (const [a, word, col] of [[vl, 'longs', dk ? '#ff8a80' : '#c62828'], [vs, 'shorts', dk ? '#64ffda' : '#00796b']]) {
-          const b = a.reduce((m, x) => (x[1] > m[1] ? x : m), [0, 0, null]); if (b[2] == null) continue;
-          ctx.fillStyle = col; ctx.fillText(`${moneyShort(b[1])} ${word}`, W - len * b[1] / max - 4 * hr, b[2] * r);
-        }
+      const named = [];   // the biggest of each side in view, named in every view (build 182: the map is on because you asked for it)
+      ctx.font = `600 ${Math.round(10.5 * r)}px Archivo, system-ui, sans-serif`; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      for (const [a, word, col] of [[vl, 'longs', dk ? '#ff8a80' : '#c62828'], [vs, 'shorts', dk ? '#64ffda' : '#00796b']]) {
+        const b = a.reduce((m, x) => (x[1] > m[1] ? x : m), [0, 0, null]); if (b[2] == null) continue;
+        const t = `${moneyShort(b[1])} ${word}`, x = W - len * b[1] / max - 6 * hr, y = b[2] * r, tw = ctx.measureText(t).width; named.push(t);
+        ctx.fillStyle = dk ? 'rgba(14,15,19,0.86)' : 'rgba(255,255,255,0.9)'; ctx.fillRect(x - tw - 4 * hr, y - 8 * r, tw + 8 * hr, 16 * r);   // a backing, so it reads over the candles
+        ctx.fillStyle = col; ctx.fillText(t, x, y);
       }
       ctx.restore();
-      root.dataset.liq = `${vl.length}/${vs.length}`;   // for the checks: the levels drawn below and above
+      setData('liq', `${vl.length}/${vs.length}`); setData('liqLab', named.join('|'));   // for the checks: the levels drawn below and above, and the two named
     }
     function drawShapes(sc) {
       const ctx = sc.context, W = sc.bitmapSize.width, r = sc.verticalPixelRatio, hr = sc.horizontalPixelRatio;
@@ -1178,7 +1196,7 @@ slot, fit: () => { sizeMain(); }, note: (t) => { noteEl.textContent = t || ''; }
       setTrades(x) { marks = Array.isArray(x) ? x : []; redraw(); },
       setMine(x) { mine = Array.isArray(x) ? x : []; bMine.hidden = !mine.length; root.dataset.mine = String(mine.length); redraw(); },
       setBench(b) { if (b === bench) return; bench = Array.isArray(b) ? b : []; if (bars.length) applyIndicators(); },
-      setLiq(m) { if (m === liq) return; liq = m && (m.long || m.short) ? m : null; redraw(); },
+      setLiq(m) { if (m === liq) return; liq = m && (m.long || m.short) ? m : null; bLiq.hidden = !liq; redraw(); },
       compareSlot, compareButton: bCompare,
       setComparison(value) {
         if (value === comparison) return;
@@ -1192,7 +1210,7 @@ slot, fit: () => { sizeMain(); }, note: (t) => { noteEl.textContent = t || ''; }
       setPosition(p) { posn = p && p.entry > 0 ? p : null; root.dataset.pos = posn ? String(posn.entry) : ''; redraw(); },
       setEvents(e) { events = Array.isArray(e) ? e : []; root.dataset.events = String(events.length); redraw(); },
       back() { if (!viewMenu.hidden) { openViews(false); return true; } if (sel != null) { select(null); return true; } if (tool !== 'cursor' || !drawBar.hidden) { setTool('cursor'); openDraw(false); return true; } if (root.classList.contains('is-full')) { toggleFull(false); return true; } if (tool !== 'cursor' || !menu.hidden) { setTool('cursor'); menu.hidden = true; return true; } return false; },
-      destroy() { dead = true; window.removeEventListener('sr-chartlog', onLog); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', escape, true); if (rangeFrame !== null) cancelAnimationFrame(rangeFrame); document.body.classList.remove('chart-full'); try { chart.remove(); } catch (e) { /* gone */ } },
+      destroy() { dead = true; clearTimeout(settleTimer); window.removeEventListener('sr-chartlog', onLog); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', escape, true); if (rangeFrame !== null) cancelAnimationFrame(rangeFrame); document.body.classList.remove('chart-full'); try { chart.remove(); } catch (e) { /* gone */ } },
     };
   }
   window.SRChart = { create, sma, ema, rsi, comparePrices, comparisonWindow, quoteBars, compareNum, seriesBars, moneyShort };

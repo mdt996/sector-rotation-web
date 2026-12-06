@@ -751,51 +751,58 @@
       compareKey = key;
       // Ratio's unit and words: a price ÷ CPI is the price in today's dollars; ÷ an amount in trillions, points per trillion
       const rawTitle = M && M.real ? `${a} in ${compareRows.lastWhen} dollars` : `${a} ÷ ${M ? M.short : b}`, rawLine = M && M.real ? `${a} in ${compareRows.lastWhen} $` : rawTitle, rawUnit = M && M.real ? '$' : '';
-      compareReady = { a, b: M ? M.label : b, mode, data, unit: M ? M.unit : '', rawTitle, rawLine, rawUnit, macro: M ? compareRows : null };
+      compareReady = { a, b: M ? M.label : b, bs: M ? M.short : b, mode, data, unit: M ? M.unit : '', rawTitle, rawLine, rawUnit, macro: M ? compareRows : null };
       ch.setComparison(compareReady);
     }
+    // build 182 (Matteo, 6 Dec 2026: "I also cannot read completely the sentence up...and that's uselessly verbose. Just allow extra
+    // info if wanted, not by default" and "I don't want things shown that can distract me from the fast info I need visually"): the
+    // comparison says its figures in one short line; how the line is drawn, where the numbers come from, the faded years and the lead
+    // are behind the ⓘ button, closed at first and kept open or closed while the page is open (compareMoreOpen)
+    const pctShort = (x) => { const v = Math.abs(x); return (x < 0 ? '−' : '+') + (v >= 1000 ? Math.round(v).toLocaleString('en-US') : v >= 100 ? v.toFixed(1) : v.toFixed(2)) + '%'; };
+    let compareMoreOpen = false;
     function showComparisonRange(shared, range) {
       if (!compareReady || comparePanel.hidden) return;
-      const { a, b, mode, data } = compareReady;
+      const { a, b, bs, mode, data } = compareReady;
       if (!shared) { setCompareStatus('Fewer than two shared prices in view.'); return; }
       const { first, last } = shared;
-      const aPct = fmtPct(last.a / 100), bPct = fmtPct(last.b / 100), ratio = fmtPct(last.ratio / 100);
       const gap = last.a - last.b;
       const lead = Math.abs(gap) < 0.005 ? 'Even' : (gap > 0 ? a : b) + ' leads by ' + Math.abs(gap).toFixed(2) + ' pp';
       const startsLate = range.first.time < data.start;
-      const shown = [a, b, mode, first.time, last.time, aPct, bPct, ratio, lead, startsLate].join('/');
+      const shown = [a, b, mode, first.time, last.time, last.a, last.b, last.ratio, startsLate].join('/');
       if (shown === compareShown) return;
       compareShown = shown;
       compareStatus.dataset.from = String(first.time); compareStatus.dataset.to = String(last.time);
       compareStatus.replaceChildren();
       const summary = compareStatus.appendChild(el('div', 'ch-compare-summary'));
-      const N = SRChart.compareNum, { lastP } = shared; let how = '';
+      const N = SRChart.compareNum, { lastP } = shared; let how = '', said = '';
       if (mode === 'raw' || mode === 'level') {   // build 178: the line as it is, not from a start
         const f = mode === 'raw' ? 'r' : 'lv', unit = mode === 'raw' ? compareReady.rawUnit : compareReady.unit, ch0 = lastP[f] / first[f] - 1;
-        summary.appendChild(el('b', 'ch-compare-b', `${mode === 'raw' ? compareReady.rawTitle : b} ${N(lastP[f], unit)}`));
-        summary.appendChild(el('span', '', `${N(first[f], unit)} on ${compareDate(first.time)} (${fmtPct(ch0)})`));
+        summary.appendChild(el('b', 'ch-compare-b', `${mode === 'raw' ? compareReady.rawTitle : bs} ${N(lastP[f], unit)}`));
+        summary.appendChild(el('span', 'ch-compare-ch', pctShort(ch0 * 100)));
+        said = `${N(first[f], unit)} on ${compareDate(first.time)}.`;
         how = (mode === 'level' ? `The orange line: ${b} at its own level`
           : compareReady.macro && compareReady.macro.real ? `The orange line: ${a}'s price in dollars of ${compareReady.macro.lastWhen}: each candle × (CPI of ${compareReady.macro.lastWhen} ÷ CPI of its month), so inflation is taken out`
             : `The orange line: ${a}'s price ÷ ${b}'s, as it is`) + ', on the chart\'s left scale.';
       } else if (mode === 'ratio') {   // the line is a's price divided by b's, as a % of what it was on its first day: 0 is "as at the start"
-        summary.appendChild(el('b', 'ch-compare-b', a + ' / ' + b + ' ' + ratio));
-        const rv = last.ratio; summary.appendChild(el('span', '', Math.abs(rv) < 0.005 ? `${a} did as well as ${b}` : `${a} did ${fmtPct(Math.abs(rv) / 100).replace(/^[+−-]/, '')} ${rv > 0 ? 'better' : 'worse'} than ${b} in this view`));
+        summary.appendChild(el('b', 'ch-compare-b', a + ' / ' + bs + ' ' + pctShort(last.ratio)));
+        const rv = last.ratio; said = Math.abs(rv) < 0.005 ? `${a} did as well as ${b}.` : `${a} did ${fmtPct(Math.abs(rv) / 100).replace(/^[+−-]/, '')} ${rv > 0 ? 'better' : 'worse'} than ${b} in this view.`;
         // the number above is from the first day in view; the line itself is from the first shared day, so both are said
         how = `The orange line, on the chart's left scale: ${a}'s price ÷ ${b}'s, in % of what it was on ${compareDate(first.time)} (0 = the same as then). Above 0, ${a} did better since then; below 0, ${b} did.`;
       } else {
-        summary.appendChild(el('b', 'ch-compare-a', a + ' ' + aPct));
-        summary.appendChild(el('b', 'ch-compare-b', b + ' ' + bPct));
-        summary.appendChild(el('span', '', lead));
+        summary.appendChild(el('b', 'ch-compare-a', a + ' ' + pctShort(last.a)));
+        summary.appendChild(el('b', 'ch-compare-b', bs + ' ' + pctShort(last.b)));
+        said = lead + '.';
         // build 180: the other asset is a line over the candles, from the candles' close of the first day in view
         how = `The orange line: ${b} over ${a}'s candles, from ${a}'s close on ${compareDate(first.time)}. Above the candles, ${b} did better since then; below, ${a} did.`;
       }
-      // build 181 (Matteo: less text, the rest on a tap): how the line is drawn, where its numbers come from, the faded years and a
-      // late start are ONE line that opens on a tap (fold.js); the dates are the range's, written over the chart already
       const mac = compareReady.macro, y0 = data.points.findIndex((p) => p.a != null && !p.y);
-      const more = [how, mac ? `${inst.symbol}: eToro's prices; ${mac.label}: FRED (US Federal Reserve), ${mac.every}, latest ${mac.lastWhen}, held to later candles.` : 'eToro prices in each asset’s currency.'];
+      const more = [said, how, mac ? `${inst.symbol}: eToro's prices; ${mac.label}: FRED (US Federal Reserve), ${mac.every}, latest ${mac.lastWhen}, held to later candles.` : 'eToro prices in each asset’s currency.'];
       if (y0 > 0) more.push(`Faded before ${compareDate(data.points[y0].time)}: Yahoo's prices for the years before eToro's.`);
       if (startsLate) more.push((mac ? `No ${mac.label} before ` : 'No shared prices before ') + compareDate(data.start) + '.');
-      compareStatus.appendChild(el('div', 'ch-compare-how', more.join(' ')));
+      const info = summary.appendChild(el('button', 'ch-compare-info', 'ⓘ')); info.type = 'button';
+      info.setAttribute('aria-label', 'How this line is drawn'); info.setAttribute('aria-expanded', String(compareMoreOpen));
+      const box = compareStatus.appendChild(el('div', 'ch-compare-more', more.filter(Boolean).join(' '))); box.hidden = !compareMoreOpen;
+      info.addEventListener('click', () => { compareMoreOpen = !compareMoreOpen; box.hidden = !compareMoreOpen; info.setAttribute('aria-expanded', String(compareMoreOpen)); });
     }
     async function loadComparison() {
       if (!compareAsset || compareFrame !== frame || !bars.length) return;

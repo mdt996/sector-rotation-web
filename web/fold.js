@@ -4,8 +4,8 @@
 // open while the app runs, even when the screen is drawn again (the trading tab every 5 seconds). The whole text stays in the page.
 (function () {
   'use strict';
-  // .ab-fin-n: the asset page's own explanations; .ta-note: the Analysis part's footnotes; .ch-compare-how: how a comparison is drawn
-  const SEL = '.g-hint, .av-note, .tc-foot, .rot-foot, .sr-note, .g-sub, .sc-how p, .g-card > .g-line.g-muted, .ab-fin-n, .ta-note, .ch-compare-how, .lb-note, .fold-me';
+  // .ab-fin-n: the asset page's own explanations; .ta-note: the Analysis part's footnotes
+  const SEL = '.g-hint, .av-note, .tc-foot, .rot-foot, .sr-note, .g-sub, .sc-how p, .g-card > .g-line.g-muted, .ab-fin-n, .ta-note, .lb-note, .fold-me';
   const LIM = 80, opened = new Set(), key = (t) => t.slice(0, 90);
   function fold(e) {
     e.dataset.fold = '1';

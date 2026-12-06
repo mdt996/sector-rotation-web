@@ -1,2 +1,2 @@
 // What changed in this build of the screens (shown once after an update).
-window.SR_NOTES = {"build": 181, "text": "Less text: the asset page shows one part at a time (Signal, Value, About, Analysis, Figures), long explanations fold to one line, and figures replace sentences."};
+window.SR_NOTES = {"build": 182, "text": "Crypto charts get a Liquidations button. Comparisons show just their figures (\u24d8 for how), and dragging the chart is smoother."};

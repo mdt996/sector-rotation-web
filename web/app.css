@@ -253,7 +253,7 @@ body.chart-full .tabbar { display: none; }
 .ch-date-error:not(:empty) { flex-basis: 100%; }
 
 /* asset comparison, in the normal and full chart views */
-.ch-compare-slot { display: grid; gap: 6px; padding: 6px 8px; border: 1px solid var(--color-border-line); border-radius: 10px; }
+.ch-compare-slot { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 6px 8px; border: 1px solid var(--color-border-line); border-radius: 10px; }   /* build 182: minmax(0, …): a long line inside never widens the panel past the screen */
 .ch-compare-slot[hidden] { display: none; }
 .ch-compare-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .ch-compare-row input, .ch-compare-row select, .ch-compare-row button { box-sizing: border-box; min-height: 36px; padding: 5px 8px; font: inherit; font-size: 14px; border: 1px solid var(--color-border-line); border-radius: 8px; background: var(--color-panel); color: var(--color-fg); }
@@ -270,6 +270,13 @@ body.chart-full .tabbar { display: none; }
 .ch-eco:focus-visible { outline: 2px solid #2962ff; outline-offset: 1px; }
 .ch-compare-results .sr-res.is-eco { font-weight: 600; }
 .ch-compare-summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; }
+/* build 182: the figures in one line, the rest behind ⓘ */
+.ch-compare-summary { align-items: center; }
+.ch-compare-info { margin-left: auto; min-width: 32px; min-height: 28px; padding: 0 4px; border: 0; border-radius: 6px; background: none; color: var(--color-fg-muted); font: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
+.ch-compare-info[aria-expanded="true"] { color: var(--color-fg); background: var(--color-border-line); }
+.ch-compare-more { font-size: 12px; line-height: 1.45; color: var(--color-fg-muted); padding-top: 2px; }
+.ch-compare-more[hidden] { display: none; }
+
 .ch-compare-a { color: inherit; }   /* build 180: the asset is the candles, no blue line any more */
 .ch-compare-b { color: #a54c00; }
 :root:not([data-theme="light"]) .ch-compare-b { color: #ffab62; }
@@ -899,6 +906,14 @@ div.av-pick { max-width: none; }
 
 /* the chart's tools fit the width: buttons narrow down before the bar has to scroll; in the full view on a phone the Close button keeps only its cross */
 .ch-tools .ch-btn { flex: 1 1 32px; min-width: 28px; max-width: 38px; }
+/* build 182: the liquidation map's own button on a coin's chart, with its word, so it is found */
+.ch-tools .ch-btn.ch-liqbtn { flex: none; width: auto; max-width: none; display: inline-flex; align-items: center; gap: 4px; padding: 0 8px 0 5px; font: inherit; font-size: 12.5px; font-weight: 620; white-space: nowrap; }
+.ch-tools .ch-btn.ch-liqbtn[hidden] { display: none; }
+.ch-liqkey { position: absolute; left: 6px; top: 20px; z-index: 4; padding: 1px 7px; border-radius: 6px; font-size: 11px; color: var(--color-fg-muted); background: color-mix(in srgb, var(--color-bg, #000) 82%, transparent); pointer-events: none; white-space: nowrap; }
+.ch-liqkey[hidden] { display: none; }
+.ch-liqkey-l { color: #e53935; font-weight: 620; }
+.ch-liqkey-s { color: #00a37a; font-weight: 620; }
+@media (max-width: 380px) { .ch.is-full .ch-tools .ch-btn.ch-liqbtn span { display: none; } .ch.is-full .ch-tools .ch-btn.ch-liqbtn { padding: 0 5px; } }
 @media (max-width: 520px) { .ch-tools { gap: 1px; } .ch-tools .ch-btn { min-width: 25px; } .ch-btn svg { width: 17px; height: 17px; } .ch-sep { margin: 0 2px; } .ch.is-full .ch-close { padding: 0 10px; margin-right: 2px; } }
 /* the full view's top lines stay inside the screen */
 .ch.is-full .ch-slot > * { min-width: 0; max-width: 100%; box-sizing: border-box; }
@@ -1946,7 +1961,7 @@ body, button, input, select, textarea { font-family: var(--font-anthropic-sans);
 .ch-styles { display: flex; gap: 4px; flex-wrap: wrap; padding: 8px 4px 4px; margin-top: 4px; border-top: 1px solid var(--color-border-line); }
 .ch-style { flex: 1 1 auto; min-height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--color-border-line); background: none; color: var(--color-fg); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .ch-style[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
-.ch-compare-how { color: var(--color-fg-muted); font-size: 12px; }
+.ch-compare-more { color: var(--color-fg-muted); font-size: 12px; }
 
 /* ---- book.js (build 167): the portfolio split, compact rows that open, the history by market ---- */
 .bk-split, .bk-hist { margin: 2px 0 14px; }
