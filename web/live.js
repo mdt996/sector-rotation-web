@@ -756,18 +756,20 @@
         const f = mode === 'raw' ? 'r' : 'lv', unit = mode === 'raw' ? compareReady.rawUnit : compareReady.unit, ch0 = lastP[f] / first[f] - 1;
         summary.appendChild(el('b', 'ch-compare-b', `${mode === 'raw' ? compareReady.rawTitle : b} ${N(lastP[f], unit)}`));
         summary.appendChild(el('span', '', `${N(first[f], unit)} on ${compareDate(first.time)} (${fmtPct(ch0)})`));
-        compareStatus.appendChild(el('div', 'ch-compare-how', mode === 'level' ? `The line: ${b} at its own level, on its own scale.`
-          : compareReady.macro && compareReady.macro.real ? `The line: ${a}'s price in dollars of ${compareReady.macro.lastWhen}: each candle × (CPI of ${compareReady.macro.lastWhen} ÷ CPI of its month), so inflation is taken out.`
-            : `The line: ${a}'s price ÷ ${b}'s, as it is.`));
+        compareStatus.appendChild(el('div', 'ch-compare-how', (mode === 'level' ? `The orange line: ${b} at its own level`
+          : compareReady.macro && compareReady.macro.real ? `The orange line: ${a}'s price in dollars of ${compareReady.macro.lastWhen}: each candle × (CPI of ${compareReady.macro.lastWhen} ÷ CPI of its month), so inflation is taken out`
+            : `The orange line: ${a}'s price ÷ ${b}'s, as it is`) + ', on the chart\'s left scale.'));
       } else if (mode === 'ratio') {   // the line is a's price divided by b's, as a % of what it was on its first day: 0 is "as at the start"
         summary.appendChild(el('b', 'ch-compare-b', a + ' / ' + b + ' ' + ratio));
         const rv = last.ratio; summary.appendChild(el('span', '', Math.abs(rv) < 0.005 ? `${a} did as well as ${b}` : `${a} did ${fmtPct(Math.abs(rv) / 100).replace(/^[+−-]/, '')} ${rv > 0 ? 'better' : 'worse'} than ${b} in this view`));
         // the number above is from the first day in view; the line itself is from the first shared day, so both are said
-        compareStatus.appendChild(el('div', 'ch-compare-how', `The line: ${a}'s price ÷ ${b}'s, in % of what it was on ${compareDate(data.start)} (0 = the same as then). Above 0, ${a} did better since then; below 0, ${b} did.`));
+        compareStatus.appendChild(el('div', 'ch-compare-how', `The orange line, on the chart's left scale: ${a}'s price ÷ ${b}'s, in % of what it was on ${compareDate(first.time)} (0 = the same as then). Above 0, ${a} did better since then; below 0, ${b} did.`));
       } else {
         summary.appendChild(el('b', 'ch-compare-a', a + ' ' + aPct));
         summary.appendChild(el('b', 'ch-compare-b', b + ' ' + bPct));
         summary.appendChild(el('span', '', lead));
+        // build 180: the other asset is a line over the candles, from the candles' close of the first day in view
+        compareStatus.appendChild(el('div', 'ch-compare-how', `The orange line: ${b} over ${a}'s candles, from ${a}'s close on ${compareDate(first.time)}. Above the candles, ${b} did better since then; below, ${a} did.`));
       }
       const mac = compareReady.macro;
       compareStatus.appendChild(el('div', '', compareDate(first.time) + ' – ' + compareDate(last.time) + ' · ' + (mac ? `${inst.symbol}: eToro's prices; ${mac.label}: FRED (US Federal Reserve), ${mac.every}, latest ${mac.lastWhen}, held to later candles` : 'eToro prices in each asset’s currency')));

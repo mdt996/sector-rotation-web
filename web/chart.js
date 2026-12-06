@@ -88,7 +88,7 @@
     const points = matches.slice(start).map(({ time, a, b, y: old }) => {
       if (!valid(a) || !valid(b)) return { time };
       const x = a / base.a, y = b / base.b;
-      last = { time, a: (x - 1) * 100, b: (y - 1) * 100, ratio: (x / y - 1) * 100, r: opt.real > 0 ? a * opt.real / b : a / b, lv: b, y: old };
+      last = { time, a: (x - 1) * 100, b: (y - 1) * 100, ratio: (x / y - 1) * 100, r: opt.real > 0 ? a * opt.real / b : a / b, lv: b, ac: a, bc: b, y: old };
       count++;
       return last;
     });
@@ -100,9 +100,9 @@
   const sig4 = (v) => { if (!Number.isFinite(v)) return '—'; const a = Math.abs(v); return a >= 1000 ? Math.round(v).toLocaleString('en-US') : v.toPrecision(4).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, ''); };
   const compareNum = (v, unit) => unit === '%' ? v.toFixed(2) + '%' : unit === 'T$' ? '$' + v.toFixed(2) + 'T' : unit === '$' ? '$' + sig4(v) : sig4(v);
   const rebase = (value, base) => (100 + value) / (100 + base) * 100 - 100;
-  const COMPARE_FIELDS = { returns: { compA: 'a', compB: 'b' }, ratio: { compRatio: 'ratio' }, raw: { compRaw: 'r' }, level: { compLevel: 'lv' } };
+  const COMPARE_FIELDS = { returns: { compB: 'bc' }, ratio: { compRatio: 'ratio' }, raw: { compRaw: 'r' }, level: { compLevel: 'lv' } };
   const FADED = { compA: 'rgba(41,98,255,0.35)', compB: 'rgba(239,108,0,0.35)', compRatio: 'rgba(239,108,0,0.35)', compRaw: 'rgba(239,108,0,0.35)', compLevel: 'rgba(239,108,0,0.35)' };   // Yahoo's years, as the candles
-  const compareLabels = (c) => c.mode === 'ratio' ? { compRatio: `${c.a} ÷ ${c.b}` } : c.mode === 'raw' ? { compRaw: c.rawLine || c.rawTitle || `${c.a} ÷ ${c.b}` } : c.mode === 'level' ? { compLevel: c.b } : { compA: c.a, compB: c.b };
+  const compareLabels = (c) => c.mode === 'ratio' ? { compRatio: `${c.a} ÷ ${c.b}` } : c.mode === 'raw' ? { compRaw: c.rawLine || c.rawTitle || `${c.a} ÷ ${c.b}` } : c.mode === 'level' ? { compLevel: c.b } : { compB: c.b };
   function comparisonWindow(data, range) {
     if (!range) return null;
     let first, last;
@@ -212,7 +212,7 @@
     const eParallel = ebtn('parallel', 'Parallel'), eColor = ebtn('color', ''), eDash = ebtn('dash', 'Dashed'), eDel = ebtn('delete', 'Delete'), eDone = ebtn('done', 'Done');
     eColor.setAttribute('aria-label', 'Colour'); eColor.title = 'Colour'; eColor.appendChild(el('i', 'ch-swatch'));
     const menu = root.appendChild(el('div', 'ch-menu')); menu.hidden = true;
-    const IND_LABEL = { ma20: 'MA 20', ma50: 'MA 50', ma200: 'MA 200', bb: 'Bollinger (20, 2)', rsi: 'RSI (14)', macd: 'MACD (12, 26, 9)', vol: 'Volume', zones: '2-year range bands', fair: 'Fundamental fair value', sr: 'Support, resistance and action levels', tl: 'Trendlines, wedges and gaps', sig: 'Buy and sell entries with their outcome', rs: 'Strength against the S&P 500', pos: 'Your demo trade: entry, stop, target', ev: 'Next results date' };
+    const IND_LABEL = { ma20: 'MA 20', ma50: 'MA 50', ma200: 'MA 200', bb: 'Bollinger (20, 2)', rsi: 'RSI (14)', macd: 'MACD (12, 26, 9)', vol: 'Volume', zones: '2-year range bands', fair: 'Fundamental fair value', sr: 'Support, resistance and action levels', tl: 'Trendlines, wedges and gaps', sig: 'Buy and sell entries with their outcome', rs: 'S&P 500 line (same start)', pos: 'Your demo trade: entry, stop, target', ev: 'Next results date' };
     IND_LABEL.liq = 'Liquidation map (estimate)';
     for (const k of Object.keys(IND_LABEL)) {
       if (k === 'liq' && !opts.coin) continue;   // a coin's chart only (build 179)
@@ -294,7 +294,7 @@
     const line = (color, w, pane) => chart.addSeries(LW().LineSeries, { color, lineWidth: w || 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }, pane || 0);
     const S = {}; // indicator series
     const scale = chart.timeScale(), datesUTC = () => frame.sec >= 86400;
-    let rangeFrame = null, compareDataShown = null, compareBaseShown = null;
+    let rangeFrame = null, compareDataShown = null, compareBaseShown = null, compareBase = null, rsData = null;
     const rangeDate = (t) => fmt(datesUTC() ? 'range-day' : 'range-time', datesUTC()
       ? { dateStyle: 'medium', timeZone: 'UTC' } : { dateStyle: 'short', timeStyle: 'short' }).format(new Date(t * 1000));
     function visiblePrices() {
@@ -305,12 +305,25 @@
       const first = candles.dataByIndex(from, LW().MismatchDirection.NearestRight), last = candles.dataByIndex(to, LW().MismatchDirection.NearestLeft);
       return first && last && first.time <= last.time ? { first, last } : null;
     }
-    function syncCompareLines(shared) {
+    // build 180 (Matteo, 6 Dec 2026: "I would prefer that you add the compared asset as a line on the main chart. As a general rule"): a
+    // compared asset is drawn over the candles, in their money, from the candles' close of the first candle in view (so the two start
+    // together and the gap is the difference); a ratio or a level has the main chart's left scale. The S&P 500 line likewise.
+    const sameStart = (data, base, series, faded) => { const k = base.ac / base.bc; series.setData(data.points.map((p) => p.bc == null ? { time: p.time } : Object.assign({ time: p.time, value: p.bc * k }, p.y && faded ? { color: faded } : {}))); };
+    let rsShown = null;
+    function syncCompareLines(shared, range) {
+      if (S.rs && rsData) {
+        const w = comparisonWindow(rsData, range), base = w ? w.first : rsData.points[0];
+        if (rsShown !== base.time + '/' + rsData.points.length) {
+          rsShown = base.time + '/' + rsData.points.length; sameStart(rsData, base, S.rs, null);
+          const lastP = w ? w.lastP : rsData.last; if (lastP && base.ac) root.dataset.rs = String(Math.round(1000 * (lastP.ac / lastP.bc) / (base.ac / base.bc)) / 10);   // the asset's strength against the index in view (100: alike)
+        }
+      }
       if (!comparison) return;
       const data = comparison.data, base = shared ? shared.first : data.points[0];
       if (data === compareDataShown && base.time === compareBaseShown) return;
-      compareDataShown = data; compareBaseShown = base.time;
-      const fields = COMPARE_FIELDS[comparison.mode] || COMPARE_FIELDS.returns, asIs = comparison.mode === 'raw' || comparison.mode === 'level';
+      compareDataShown = data; compareBaseShown = base.time; compareBase = base;
+      if (comparison.mode === 'returns') { if (S.compB) sameStart(data, base, S.compB, FADED.compB); return; }
+      const fields = COMPARE_FIELDS[comparison.mode], asIs = comparison.mode === 'raw' || comparison.mode === 'level';
       for (const [k, field] of Object.entries(fields)) if (S[k]) {
         const faded = FADED[k];
         S[k].setData(data.points.map((p) => p[field] == null ? { time: p.time } : Object.assign({ time: p.time, value: asIs ? p[field] : rebase(p[field], base[field]) }, p.y && faded ? { color: faded } : {})));
@@ -328,7 +341,7 @@
         if (rangeValue.textContent !== lab + val) { rangeValue.replaceChildren(); if (lab) rangeValue.appendChild(el('span', 'ch-rl', lab)); rangeValue.appendChild(document.createTextNode(val)); }   // the words apart: a phone's full view leaves them out
         if (rangeDates.textContent !== dates) rangeDates.textContent = dates;
         const shared = comparison && comparisonWindow(comparison.data, range);
-        syncCompareLines(shared);
+        syncCompareLines(shared, range);
         if (opts.onRange) opts.onRange(shared, range);
       });
     }
@@ -1051,7 +1064,7 @@
       if (prevBar) parts.push(`${b.close >= prevBar.close ? '+' : ''}${((b.close / prevBar.close - 1) * 100).toFixed(2)}%`);
       for (const [k, s] of Object.entries(S)) { const v = p.seriesData.get(s); if (v && v.value != null && !k.startsWith('comp') && !k.startsWith('bb') && !k.startsWith('macd')) parts.push(`${k.toUpperCase().replace('MA', 'MA ')} ${k === 'rsi' ? v.value.toFixed(1) : fmtP(v.value)}`); }
       if (comparison) for (const [k, label] of Object.entries(compareLabels(comparison))) {
-        const v = S[k] && p.seriesData.get(S[k]); if (v && v.value != null) parts.push(label + ' ' + (k === 'compRaw' ? compareNum(v.value, comparison.rawUnit) : k === 'compLevel' ? compareNum(v.value, comparison.unit) : comparePct(v.value)));
+        const v = S[k] && p.seriesData.get(S[k]); if (v && v.value != null) parts.push(label + ' ' + (k === 'compRaw' ? compareNum(v.value, comparison.rawUnit) : k === 'compLevel' ? compareNum(v.value, comparison.unit) : k === 'compB' ? (compareBase && compareBase.ac ? comparePct((v.value / compareBase.ac - 1) * 100) : '') : comparePct(v.value)));
       }
       legend.textContent = parts.join('  ');
       if (opts.onHover) opts.onHover({ time: p.time, ...b });
@@ -1093,42 +1106,28 @@
         put(S.macd = line('#2962ff', 1.2, pane), mac); put(S.macds = line('#ff6d00', 1.2, pane), sig);
         pane++;
       }
-      // strength against the S&P 500: the asset's price divided by the index's, at the same moments, set to 100 where the first view starts
-      // (above 100 and rising: it does better than the market). Its 50-candle average, dotted, shows the trend of that strength.
-      if (ind.rs && bench.length > 20) {   // with a comparison too, since build 178 (each in its own pane)
-        const bucket = (time) => Math.floor(time / frame.sec);
-        const closes = new Map(bench.map((b) => [bucket(b.time), b.close]));
-        const at = (time) => closes.get(bucket(time));
-        const raw = c.map((v, i) => { const x = at(t[i]); return x > 0 && v > 0 ? v / x : null; }), i0 = Math.max(0, c.length - (frame.show || 160)), base = raw.slice(i0).find((v) => v != null) || raw.find((v) => v != null);
-        if (base) {
-          const rel = raw.map((v) => (v == null ? null : (100 * v) / base));
-          S.rs = chart.addSeries(LW().LineSeries, { color: '#ef6c00', lineWidth: 1.4, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, title: 'vs S&P 500' }, pane); put(S.rs, rel);
-          // Market holidays leave gaps. Average the last 50 matched candles without filling those gaps.
-          const avg = sma(rel.filter((v) => v != null), 50);
-          let matched = 0;
-          S.rsm = line('rgba(120,120,120,0.8)', 1, pane); S.rsm.applyOptions({ lineStyle: 1 });
-          put(S.rsm, rel.map((v) => v == null ? null : avg[matched++]));
-          S.rs.createPriceLine({ price: 100, color: 'rgba(120,120,120,0.5)', lineStyle: 2, lineWidth: 1, axisLabelVisible: false });
-          const last = rel.reduce((value, point) => point ?? value, null);
-          root.dataset.rs = String(Math.round(last * 10) / 10);
-          pane++;
+      // the S&P 500 as a dotted line over the candles, from the same start as the first candle in view (build 180; before, the asset ÷ the
+      // index in a pane of its own): above the candles, the market did better since that day; below, the asset did
+      rsData = null; rsShown = null;
+      if (ind.rs && bench.length > 20) {
+        const d = comparePrices(bars, bench, frame);
+        if (d) {
+          rsData = d;
+          S.rs = chart.addSeries(LW().LineSeries, { color: dark() ? 'rgba(200,200,200,0.75)' : 'rgba(90,90,90,0.75)', lineWidth: 1.4, lineStyle: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, title: '', priceFormat: pf() }, 0);
         }
       }
       if (comparison) {
         const { mode, a, b } = comparison;
-        const add = (color, title) => chart.addSeries(LW().LineSeries, { color, title, lineWidth: 2, priceLineVisible: false, lastValueVisible: false, priceFormat: { type: 'custom', minMove: 0.01, formatter: comparePct } }, pane);
-        let first;
-        const asIs = (unit, title) => chart.addSeries(LW().LineSeries, { color: '#ef6c00', title, lineWidth: 2, priceLineVisible: false, lastValueVisible: true, priceFormat: { type: 'custom', minMove: 0.0001, formatter: (v) => compareNum(v, unit) } }, pane);
-        if (mode === 'ratio') first = S.compRatio = add('#ef6c00', `${a} ÷ ${b}, %`);
-        else if (mode === 'raw') S.compRaw = asIs(comparison.rawUnit, comparison.rawLine || comparison.rawTitle || `${a} ÷ ${b}`);
-        else if (mode === 'level') S.compLevel = asIs(comparison.unit, b);
-        else {
-          first = S.compA = add('#2962ff', a);
-          S.compB = add('#ef6c00', b);
-        }
-        if (first) first.createPriceLine({ price: 0, color: 'rgba(120,120,120,0.6)', lineStyle: 2, lineWidth: 1, axisLabelVisible: false });
+        // over the candles: the other asset in the candles' money (Price change), or a ratio or a level on the main chart's left scale
+        const onMain = (title, scaleId, fmt) => chart.addSeries(LW().LineSeries, { color: '#ef6c00', title, lineWidth: 2, priceLineVisible: false, lastValueVisible: scaleId === 'left', priceScaleId: scaleId, priceFormat: fmt ? { type: 'custom', minMove: 0.0001, formatter: fmt } : pf() }, 0);
+        if (mode === 'ratio') { S.compRatio = onMain(`${a} ÷ ${b}, %`, 'left', comparePct); S.compRatio.createPriceLine({ price: 0, color: 'rgba(120,120,120,0.6)', lineStyle: 2, lineWidth: 1, axisLabelVisible: false }); }
+        else if (mode === 'raw') S.compRaw = onMain(comparison.rawLine || comparison.rawTitle || `${a} ÷ ${b}`, 'left', (v) => compareNum(v, comparison.rawUnit));
+        else if (mode === 'level') S.compLevel = onMain(b, 'left', (v) => compareNum(v, comparison.unit));
+        else S.compB = onMain('', 'right', null);
         root.dataset.compare = mode; root.dataset.compareStart = String(comparison.data.start);   // the first shared candle (tests)
       }
+      const leftOn = !!(comparison && comparison.mode !== 'returns');
+      chart.applyOptions({ leftPriceScale: { visible: leftOn, borderVisible: false } });
       const panes = chart.panes();
       if (panes.length > 1) { panes[0].setStretchFactor(3); for (let i = 1; i < panes.length; i++) panes[i].setStretchFactor(1); }
       main.dataset.panes = String(panes.length); sizeMain();

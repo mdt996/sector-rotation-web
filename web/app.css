@@ -270,9 +270,8 @@ body.chart-full .tabbar { display: none; }
 .ch-eco:focus-visible { outline: 2px solid #2962ff; outline-offset: 1px; }
 .ch-compare-results .sr-res.is-eco { font-weight: 600; }
 .ch-compare-summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; }
-.ch-compare-a { color: #2962ff; }
+.ch-compare-a { color: inherit; }   /* build 180: the asset is the candles, no blue line any more */
 .ch-compare-b { color: #a54c00; }
-:root:not([data-theme="light"]) .ch-compare-a { color: #7ea7ff; }
 :root:not([data-theme="light"]) .ch-compare-b { color: #ffab62; }
 
 /* rotation: phase gauge, board, heatmap */
