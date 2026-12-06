@@ -898,7 +898,7 @@
     if (!LB.sum) {
       if (LB.tv) { LB.tv.destroy(); LB.tv = null; } LB.R = null; root.textContent = '';
       const b = root.appendChild(el('button', 'btn t-labrefresh', LB.loading ? 'Reading…' : 'Refresh')); b.type = 'button'; b.disabled = LB.loading; b.addEventListener('click', () => { load(true); });
-      root.appendChild(el('div', 'g-hint', LB.sumAt ? 'No lab report available. The lab runner must be installed and running on the VM, and this device needs the owner’s GitHub sync key.' : 'Reading the labs…')); return;
+      root.appendChild(el('div', 'g-hint', LB.sumAt ? 'No lab report yet: it needs the lab runner on the VM and the owner’s GitHub sync key here.' : 'Reading the labs…')); return;
     }
     if (!sumLab(LB.sel)) LB.sel = 'gold';
     const R = LB.R && root.contains(LB.R.body) ? LB.R : skeleton(root), key = LB.sel, L = sumLab(key), V = valued(key), D = LB.det[key];

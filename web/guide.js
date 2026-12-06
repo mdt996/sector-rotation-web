@@ -426,13 +426,11 @@
     } else if (st.swing) {
       c.appendChild(el('div', 'g-line', `A swing trade in SEC0 is on. Hold until SMH closes above ${f2(st.swing.sellAbove)}.`));
     }
-    c.appendChild(el('div', 'g-verd-next', nextLine(st)));
+    const nx = nextLine(st); if (nx) c.appendChild(el('div', 'g-verd-next', nx));
   }
   function nextLine(st) {
-    if (st.P.signal && sig && !sig.error) {
-      const now = quote('SMH') || sig.close, lvl = sig.inn ? sig.exitAt : sig.backAt;
-      return `Next check: Friday's close. Semis ${sig.inn ? 'go out below' : 'come back above'} SMH ${f0(lvl)} (${pct(lvl / now - 1)} from now).`;
-    }
+    // build 181: the rule's level is the first line of "What would change this", just under: not said twice
+    if (st.P.signal && sig && !sig.error) return '';
     if (st.P.reset) return `Next reset to target: ${nextReset()}.`;
     return 'Nothing to check: this plan never trades.';
   }
@@ -540,7 +538,7 @@
     const real = S.filter((o) => o.t !== 'CASH'), sells = real.filter((o) => o.side === 'sell').sort((a, b) => b.eur - a.eur), buys = real.filter((o) => o.side === 'buy'), cash = S.filter((o) => o.t === 'CASH');
     const moved = sells.reduce((x, o) => x + o.eur, 0) + cash.filter((o) => o.side === 'sell').reduce((x, o) => x + o.eur, 0), fees = real.reduce((x, o) => x + fee(o), 0);
     const c = card(box, 'setup', 'Set up your plan');
-    c.appendChild(el('div', 'g-line', `${p0(moved / st.total)} of your portfolio (${eur(moved)}) is outside the plan. Moving it takes ${real.length} order${real.length > 1 ? 's' : ''}; fees about ${eur(fees)}. No deadline.`));
+    c.appendChild(el('div', 'g-line', `${p0(moved / st.total)} (${eur(moved)}) is outside the plan: ${real.length} order${real.length > 1 ? 's' : ''}, fees ≈ ${eur(fees)}. No deadline.`));
     const tg = c.appendChild(btn(ui.setupOpen ? 'Hide the orders' : `Show the ${real.length} orders`, ui.setupOpen ? '' : 'primary', () => { ui.setupOpen = !ui.setupOpen; SRApp.renderDraw('today'); }));
     tg.setAttribute('aria-expanded', String(ui.setupOpen));
     if (ui.setupOpen) {

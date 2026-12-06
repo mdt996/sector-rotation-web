@@ -24,6 +24,8 @@
   // build 179 (Matteo, 6 Dec 2026: "Show also liquidation maps for crypto assets"): the coins' estimated liquidation maps (sync repo
   // liq.js, branch liq, every two hours): the list read once in 20 minutes, a coin's map when its chart opens. Not on phones without
   // the app's GitHub link (the Worker passes the market files only)
+  const kindShort = (k) => String(k).replace(/^(\d+)-day average$/, 'MA $1').replace(/^Fibonacci /, 'Fib ');   // build 181: a level's kind in short
+  let avPartNow = 'Signal';   // the asset page's part shown (build 181: one at a time), for as long as the app runs
   const LIQ = { idx: null, at: 0, maps: new Map() };
   async function liqOf(sym) {
     if (!window.SRSync || !window.SRSync.getFile) return null;
@@ -40,9 +42,9 @@
     const near = (a, f) => a.filter((x) => f(x[0])).reduce((s, x) => s + x[1], 0), big = (a) => a.reduce((b, x) => (x[1] > b[1] ? x : b), [0, 0]);
     const L = (m.long || []).filter((x) => x[0] < px), S = (m.short || []).filter((x) => x[0] > px), bl = big(L), bs = big(S);
     const ago = Math.max(0, Math.round((Date.now() - Date.parse(m.at)) / 60000)), when = ago < 90 ? `${ago} min ago` : `${Math.round(ago / 60)} h ago`;
-    return `Liquidation map, an estimate from ${m.src}'s futures (${when}): within 10%, ${M(near(L, (p) => p >= px * 0.9))} of longs below, ${M(near(S, (p) => p <= px * 1.1))} of shorts above`
-      + (bl[1] ? `; the largest cluster of longs at ${fmtP(bl[0])} (${M(bl[1])})` : '') + (bs[1] ? `, of shorts at ${fmtP(bs[0])} (${M(bs[1])})` : '')
-      + `. A model of positions nobody can see (leverage 5x to 100x on ${m.src}'s open interest), not advice.`;
+    return `Liquidations ±10%: longs ${M(near(L, (p) => p >= px * 0.9))} ↓ · shorts ${M(near(S, (p) => p <= px * 1.1))} ↑ (estimate).`
+      + (bl[1] ? ` Largest: longs at ${fmtP(bl[0])} (${M(bl[1])})` : '') + (bs[1] ? `, shorts at ${fmtP(bs[0])} (${M(bs[1])})` : '') + (bl[1] || bs[1] ? '.' : '')
+      + ` From ${m.src}'s futures, ${when}: a model of positions nobody can see (leverage 5x to 100x on its open interest), not advice.`;
   }
   const macroAsset = (k) => ({ macro: k, id: 'm:' + k, symbol: MACRO[k].short, name: MACRO[k].label });
   const macroWords = (term) => { const T = String(term || '').toLowerCase().trim(); if (T.length < 2) return []; return Object.keys(MACRO).filter((k) => MACRO[k].words.some((w) => (T.length >= 3 && w.startsWith(T)) || T.startsWith(w))); };
@@ -447,19 +449,35 @@
     let frame = FRAMES.find((f) => f.k === lsGet('sr.frame', '1D')) || FRAMES.find((f) => f.k === '1D'), bars = [], daily = [], prev = null, L = null, dead = false, hovering = false;
     root.replaceChildren();
     const page = root.appendChild(el('div', 'av-page' + (opts.embed ? ' is-embed' : ''))); let chFit = null;
-    const fitPage = () => { const w = page.clientWidth >= 980; if (w !== page.classList.contains('is-wide')) { page.classList.toggle('is-wide', w); if (chFit) chFit(); } };   // two columns when the page itself is wide enough
+    const fitPage = () => { const w = page.clientWidth >= 980; if (w !== page.classList.contains('is-wide')) { page.classList.toggle('is-wide', w); if (chFit) chFit(); setTimeout(() => { try { drawJump(); } catch (e) { /* not drawn yet */ } }, 0); } };   // two columns when the page itself is wide enough
     const pageRO = window.ResizeObserver ? new ResizeObserver(fitPage) : null; if (pageRO) pageRO.observe(page); fitPage();
     const wrap = page.appendChild(el('div', 'av'));
     const side = page.appendChild(el('div', 'av av-side'));
     // The page's parts one tap away (Matteo, 24 Nov 2026: "so that info are easier to reach"): a row of names between the chart and
     // the details, which stays on top while they scroll. Only the parts this asset has; not on the wide two-column page.
     const jump = page.insertBefore(el('nav', 'av-jump'), side); jump.setAttribute('aria-label', 'Parts of this page'); jump.hidden = true;
+    // Build 181 (Matteo, 6 Dec 2026: less text, "show one line, and open the rest on a tap"): the row is now TABS: one part shown
+    // at a time (Signal first), the others a tap away; the choice holds while the app runs (`avPartNow`). On the wide two-column
+    // page, or with `sr.avParts` = "all" (the UI checks' pages, written before this build), every part shows as before.
     const drawJump = () => {
-      if (dead) return; const parts = [['Signal', verdictEl], ['Value', gauge], ['About', aboutBox], ['Analysis', taBox], ['Figures', stats]].filter(([, e]) => e && !e.hidden && e.offsetHeight > 20);
-      const sig = parts.map((x) => x[0]).join(); if (jump.dataset.sig === sig) return; jump.dataset.sig = sig; jump.replaceChildren(); jump.hidden = parts.length < 3;
-      for (const [t, e] of parts) { const b = jump.appendChild(el('button', '', t)); b.type = 'button'; b.addEventListener('click', () => e.scrollIntoView({ block: 'start', behavior: 'smooth' })); }
+      if (dead) return;
+      const cand = [['Signal', verdictEl], ['Value', gauge], ['About', aboutBox], ['Analysis', taBox], ['Figures', stats]];
+      const has = (e) => e && !e.hidden && (e.classList.contains('av-off') ? e.childElementCount > 0 : e.offsetHeight > 20);
+      const parts = cand.filter(([, e]) => has(e)), all = parts.length < 3 || page.classList.contains('is-wide') || lsGet('sr.avParts', '') === 'all';
+      // the part chosen, or the first there is while it is not drawn yet (the signal comes with the candles, after the rest): the
+      // choice itself is kept, so the signal shows once it is drawn
+      const cur = parts.some(([t]) => t === avPartNow) ? avPartNow : parts.length ? parts[0][0] : null;
+      for (const [t, e] of cand) if (e) e.classList.toggle('av-off', !all && t !== cur && parts.some(([x]) => x === t));
+      const sig = parts.map((x) => x[0]).join() + '|' + (all ? '*' : cur); if (jump.dataset.sig === sig) return; jump.dataset.sig = sig; jump.replaceChildren(); jump.hidden = parts.length < 3;
+      jump.setAttribute('role', all ? 'navigation' : 'tablist'); jump.classList.toggle('is-tabs', !all);
+      for (const [t, e] of parts) {
+        const b = jump.appendChild(el('button', '', t)); b.type = 'button';
+        if (!all) { b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(t === cur)); }
+        b.addEventListener('click', () => { if (!all) { avPartNow = t; drawJump(); } (all ? e : jump).scrollIntoView({ block: 'start', behavior: all ? 'smooth' : 'auto' }); });
+      }
     };
     for (const ms of [1200, 3000, 7000, 15000]) setTimeout(drawJump, ms);
+    page.__jump = drawJump;   // for the checks
     const top = wrap.appendChild(el('div', 'av-top'));
     const idt = top.appendChild(el('div', 'av-id'));
     idt.appendChild(el('div', 'av-sym', inst.symbol));
@@ -751,31 +769,33 @@
       compareStatus.dataset.from = String(first.time); compareStatus.dataset.to = String(last.time);
       compareStatus.replaceChildren();
       const summary = compareStatus.appendChild(el('div', 'ch-compare-summary'));
-      const N = SRChart.compareNum, { lastP } = shared;
+      const N = SRChart.compareNum, { lastP } = shared; let how = '';
       if (mode === 'raw' || mode === 'level') {   // build 178: the line as it is, not from a start
         const f = mode === 'raw' ? 'r' : 'lv', unit = mode === 'raw' ? compareReady.rawUnit : compareReady.unit, ch0 = lastP[f] / first[f] - 1;
         summary.appendChild(el('b', 'ch-compare-b', `${mode === 'raw' ? compareReady.rawTitle : b} ${N(lastP[f], unit)}`));
         summary.appendChild(el('span', '', `${N(first[f], unit)} on ${compareDate(first.time)} (${fmtPct(ch0)})`));
-        compareStatus.appendChild(el('div', 'ch-compare-how', (mode === 'level' ? `The orange line: ${b} at its own level`
+        how = (mode === 'level' ? `The orange line: ${b} at its own level`
           : compareReady.macro && compareReady.macro.real ? `The orange line: ${a}'s price in dollars of ${compareReady.macro.lastWhen}: each candle × (CPI of ${compareReady.macro.lastWhen} ÷ CPI of its month), so inflation is taken out`
-            : `The orange line: ${a}'s price ÷ ${b}'s, as it is`) + ', on the chart\'s left scale.'));
+            : `The orange line: ${a}'s price ÷ ${b}'s, as it is`) + ', on the chart\'s left scale.';
       } else if (mode === 'ratio') {   // the line is a's price divided by b's, as a % of what it was on its first day: 0 is "as at the start"
         summary.appendChild(el('b', 'ch-compare-b', a + ' / ' + b + ' ' + ratio));
         const rv = last.ratio; summary.appendChild(el('span', '', Math.abs(rv) < 0.005 ? `${a} did as well as ${b}` : `${a} did ${fmtPct(Math.abs(rv) / 100).replace(/^[+−-]/, '')} ${rv > 0 ? 'better' : 'worse'} than ${b} in this view`));
         // the number above is from the first day in view; the line itself is from the first shared day, so both are said
-        compareStatus.appendChild(el('div', 'ch-compare-how', `The orange line, on the chart's left scale: ${a}'s price ÷ ${b}'s, in % of what it was on ${compareDate(first.time)} (0 = the same as then). Above 0, ${a} did better since then; below 0, ${b} did.`));
+        how = `The orange line, on the chart's left scale: ${a}'s price ÷ ${b}'s, in % of what it was on ${compareDate(first.time)} (0 = the same as then). Above 0, ${a} did better since then; below 0, ${b} did.`;
       } else {
         summary.appendChild(el('b', 'ch-compare-a', a + ' ' + aPct));
         summary.appendChild(el('b', 'ch-compare-b', b + ' ' + bPct));
         summary.appendChild(el('span', '', lead));
         // build 180: the other asset is a line over the candles, from the candles' close of the first day in view
-        compareStatus.appendChild(el('div', 'ch-compare-how', `The orange line: ${b} over ${a}'s candles, from ${a}'s close on ${compareDate(first.time)}. Above the candles, ${b} did better since then; below, ${a} did.`));
+        how = `The orange line: ${b} over ${a}'s candles, from ${a}'s close on ${compareDate(first.time)}. Above the candles, ${b} did better since then; below, ${a} did.`;
       }
-      const mac = compareReady.macro;
-      compareStatus.appendChild(el('div', '', compareDate(first.time) + ' – ' + compareDate(last.time) + ' · ' + (mac ? `${inst.symbol}: eToro's prices; ${mac.label}: FRED (US Federal Reserve), ${mac.every}, latest ${mac.lastWhen}, held to later candles` : 'eToro prices in each asset’s currency')));
-      const y0 = data.points.findIndex((p) => p.a != null && !p.y);
-      if (y0 > 0) compareStatus.appendChild(el('div', '', `Faded before ${compareDate(data.points[y0].time)}: Yahoo's prices for the years before eToro's.`));
-      if (startsLate) compareStatus.appendChild(el('div', '', (mac ? `No ${mac.label} before ` : 'No shared prices before ') + compareDate(data.start) + '.'));
+      // build 181 (Matteo: less text, the rest on a tap): how the line is drawn, where its numbers come from, the faded years and a
+      // late start are ONE line that opens on a tap (fold.js); the dates are the range's, written over the chart already
+      const mac = compareReady.macro, y0 = data.points.findIndex((p) => p.a != null && !p.y);
+      const more = [how, mac ? `${inst.symbol}: eToro's prices; ${mac.label}: FRED (US Federal Reserve), ${mac.every}, latest ${mac.lastWhen}, held to later candles.` : 'eToro prices in each asset’s currency.'];
+      if (y0 > 0) more.push(`Faded before ${compareDate(data.points[y0].time)}: Yahoo's prices for the years before eToro's.`);
+      if (startsLate) more.push((mac ? `No ${mac.label} before ` : 'No shared prices before ') + compareDate(data.start) + '.');
+      compareStatus.appendChild(el('div', 'ch-compare-how', more.join(' ')));
     }
     async function loadComparison() {
       if (!compareAsset || compareFrame !== frame || !bars.length) return;
@@ -975,16 +995,16 @@
       const last = TR.filter((x) => x.res === 'open').pop();
       // the odds in a few words, from the model's record on candles of this size (cases it never saw)
       const M = (ST.model || {})[frame.k], unit = frame.k === '1D' ? 'day' : 'candle', big = (x) => x.toLocaleString('en-US');
-      const odds = (tr) => { if (!M) return `Not tested on ${frame.k} candles`; if (!M.ok) return `Not reliable on ${frame.k} candles: its edge was not steady in the test`; const b = tr.strong && M.strong ? M.strong : M.buy; return `Worked ${f1(b.win)} of ${big(b.n)} cases the model had never seen; any ${unit} ${f1(b.base)}`; };
+      const odds = (tr) => { if (!M) return `Not tested on ${frame.k} candles`; if (!M.ok) return `Not reliable on ${frame.k} candles: its edge was not steady in the test`; const b = tr.strong && M.strong ? M.strong : M.buy; return `Worked ${f1(b.win)} of ${big(b.n)} unseen cases (any ${unit} ${f1(b.base)})`; };
       const words = (tr) => { const z = tr.state; if (!z) return ''; const av = frame.k === '1D' ? 'day' : 'candle', w = [`RSI ${Math.round(z.rsi)}`]; w.push(`${Math.abs(z.dma50).toFixed(1)} ATR ${z.dma50 < 0 ? 'under' : 'over'} its 50-${av} average`); w.push(z.dma200 >= 0 ? `above its ${z.sl200 > 0 ? 'rising' : 'falling'} 200-${av} average` : `below its ${z.sl200 > 0 ? 'rising' : 'falling'} 200-${av} average`); return w.join(', '); };
       const done = TR.filter((x) => x.res !== 'open'), w = done.filter((x) => x.res === 'win').length;
-      const rec = done.length ? `Earlier on this chart: ${w} of ${done.length} worked` : 'No earlier signal on this chart';
+      const rec = done.length ? `on this chart ${w} of ${done.length} worked` : 'no earlier signal on this chart';
       verdictEl.appendChild(el('div', 'tc-h', H));
-      if (last) { verdictEl.classList.add('is-buy'); verdictEl.appendChild(tradeCard(last, { foot: [odds(last), words(last), rec].filter(Boolean).join('. ') + '.' })); }
+      if (last) { verdictEl.classList.add('is-buy'); verdictEl.appendChild(tradeCard(last, { foot: `${odds(last)} · ${rec}. ${words(last) ? 'At the signal: ' + words(last) + '.' : ''}`.trim() })); }
       else {
         verdictEl.appendChild(el('div', 'tc-none', bars.length < 262 ? 'No signal: a year of candles is needed.' : 'No buy signal now.'));
         const mdl = window.SRTA && window.SRTA.model && window.SRTA.model();
-        verdictEl.appendChild(el('div', 'tc-foot', (scoreNow != null && isFinite(scoreNow) && mdl ? `Score ${Math.round(scoreNow * 100)}; a buy starts at ${Math.round(mdl.buy * 100)}. ` : '') + rec + '. Tap a marker on the chart for its prices.'));
+        verdictEl.appendChild(el('div', 'tc-foot', (scoreNow != null && isFinite(scoreNow) && mdl ? `Score ${Math.round(scoreNow * 100)} · a buy starts at ${Math.round(mdl.buy * 100)} · ` : '') + rec[0].toUpperCase() + rec.slice(1) + '.'));
       }
     }
     let geo = null; // trendlines, gaps and wedge on the timeframe shown
@@ -1062,10 +1082,10 @@
       const A = taNow(); if (!A) { if (daily.length) taBox.appendChild(el('p', 'av-note', 'Technical analysis needs about four months of daily history (80 days).')); return; }
       const G = (window.SR_TASTATS || {}).by || {}, B = taBt, q = live(), px = q ? q.price : A.price, pc = (x) => (x >= 0 ? '+' : '−') + Math.abs(x * 100).toFixed(1) + '%', p0 = (x) => Math.round(x * 100) + '%';
       taBox.appendChild(el('div', 'ta-h', 'Technical analysis' + (frame.k === '1D' ? '' : ' · daily candles')));
-      if (deepNote && (frame.k === '1W' || frame.month)) taBox.appendChild(el('div', 'ta-line ta-muted ta-src', deepNote));
-      if (liqMap) taBox.appendChild(el('div', 'ta-line ta-muted ta-liq', liqSay(liqMap, bars.length ? bars[bars.length - 1].close : liqMap.px)));
-      taBox.appendChild(el('div', 'ta-line', `${A.above200 == null ? 'No 200-day average yet' : (A.above200 ? 'Above' : 'Below') + ' its 200-day average'}, ${A.above50 ? 'above' : 'below'} its 50-day · RSI ${Math.round(A.rsi)} · 5 days ${pc(A.chg5)} · 20 days ${pc(A.chg20)}`));
-      if (A.young) taBox.appendChild(el('div', 'ta-line ta-muted', `Young asset: ${A.days} days of history. Levels and signals are read from what exists; its own history test needs about 16 months.`));
+      if (deepNote && (frame.k === '1W' || frame.month)) taBox.appendChild(el('div', 'ta-line ta-muted ta-src ta-note', deepNote));
+      if (liqMap) taBox.appendChild(el('div', 'ta-line ta-muted ta-liq ta-note', liqSay(liqMap, bars.length ? bars[bars.length - 1].close : liqMap.px)));
+      taBox.appendChild(el('div', 'ta-line', `${A.above200 == null ? 'No MA 200 yet' : (A.above200 ? 'Above' : 'Below') + ' MA 200'}, ${A.above50 ? 'above' : 'below'} MA 50 · RSI ${Math.round(A.rsi)} · 5d ${pc(A.chg5)} · 20d ${pc(A.chg20)}`));
+      if (A.young) taBox.appendChild(el('div', 'ta-line ta-muted ta-note', `Young asset: ${A.days} days of history. Levels and signals are read from what exists; its own history test needs about 16 months.`));
       for (const S of shapes) {   // folded, as everything here: tap to see what the shape is and what such shapes did before
         const d = taBox.appendChild(el('details', 'ta-rest ta-shape')), k = 'sh' + (S.isFlag ? 'f' : 'w'); d.open = !!taOpen[k]; d.addEventListener('toggle', () => { taOpen[k] = d.open; });
         d.appendChild(el('summary', '', `${S.sh.kind} on the ${S.frame} chart`)); d.appendChild(shapeCard(S));
@@ -1078,7 +1098,7 @@
         for (const x of geo.lines) { const r = tl.appendChild(el('div', 'ta-tlr ' + (x.kind === 'sup' ? 'is-sup' : 'is-res') + (x.agree && x.agree.length ? ' is-agree' : ''))); r.appendChild(el('span', 'ta-tlp', fmtP(x.now))); r.appendChild(el('span', 'ta-tld', fmtPct(x.now / px - 1))); r.appendChild(el('span', 'ta-tlt', x.text || lineText(x))); }
         for (const g of geo.gaps) { const mid = (g.top + g.bottom) / 2, r = tl.appendChild(el('div', 'ta-tlr ' + (mid < px ? 'is-sup' : 'is-res'))); r.appendChild(el('span', 'ta-tlp', fmtP(mid))); r.appendChild(el('span', 'ta-tld', fmtPct(mid / px - 1))); r.appendChild(el('span', 'ta-tlt', `open gap ${g.dir}, ${fmtP(g.bottom)} to ${fmtP(g.top)}`)); }
       }
-      if (geo && geo.lines.some((x) => x.agree && x.agree.length)) taBox.appendChild(el('div', 'ta-line ta-muted', 'Bold = the line meets another level today. Tested on 79 assets: a touch of a rising line worked 52% of the time with such an agreement and 53% without (any day 54%), so agreement is shown but does not raise the ranking.'));
+      if (geo && geo.lines.some((x) => x.agree && x.agree.length)) taBox.appendChild(el('div', 'ta-line ta-muted ta-note', 'Bold = the line meets another level today. Tested on 79 assets: a touch of a rising line worked 52% of the time with such an agreement and 53% without (any day 54%), so agreement is shown but does not raise the ranking.'));
       // the chart patterns seen in the last 5 days are context, not signals: folded away, each with its record on 79 assets
       if (A.signals.length) {
         const d = taBox.appendChild(el('details', 'ta-rest')); d.appendChild(el('summary', '', `${A.signals.length} chart pattern${A.signals.length > 1 ? 's' : ''} seen in the last 5 days (context, not signals)`));
@@ -1089,7 +1109,7 @@
         }
       }
       const lv = taBox.appendChild(el('div', 'ta-lv'));
-      const row = (z) => { const r = lv.appendChild(el('div', 'ta-lvr ' + (z.side === 'res' ? 'is-res' : 'is-sup'))); r.appendChild(el('span', 'ta-d', pc(z.p / px - 1))); r.appendChild(el('b', '', fmtP(z.p))); r.appendChild(el('span', 'ta-k', z.kinds.join(' + '))); if (z.n >= 3) r.appendChild(el('span', 'ta-n', z.n + ' agree')); };
+      const row = (z) => { const r = lv.appendChild(el('div', 'ta-lvr ' + (z.side === 'res' ? 'is-res' : 'is-sup'))); r.appendChild(el('span', 'ta-d', pc(z.p / px - 1))); r.appendChild(el('b', '', fmtP(z.p))); r.appendChild(el('span', 'ta-k', z.kinds.map(kindShort).join(' + '))); if (z.n >= 3) r.appendChild(el('span', 'ta-n', z.n + ' agree')); };
       for (const z of A.above.slice(0, 3).reverse()) row(z);
       const now = lv.appendChild(el('div', 'ta-lvr is-now')); now.appendChild(el('span', 'ta-d', 'now')); now.appendChild(el('b', '', fmtP(px)));
       for (const z of A.below.slice(0, 3)) row(z);
@@ -1098,11 +1118,12 @@
         if (risk > 0 && rew > 0) {
           const tp = taBox.appendChild(el('div', 'ta-plan'));
           tp.appendChild(el('div', 'ta-ph', 'If you buy here'));
-          tp.appendChild(el('div', 'ta-line', `Wrong below ${fmtP(stop)} (${pc(stop / px - 1)}), just under the nearest support. First target ${fmtP(A.res.p)} (${pc(A.res.p / px - 1)}). Reward to risk: ${(rew / risk).toFixed(1)}.`));
+          tp.appendChild(el('div', 'ta-line', `Stop ${fmtP(stop)} (${pc(stop / px - 1)}) · target ${fmtP(A.res.p)} (${pc(A.res.p / px - 1)}) · reward to risk ${(rew / risk).toFixed(1)}`));
+          tp.lastChild.title = 'The stop is just under the nearest support; the target is the nearest resistance.';
           const f = tp.appendChild(el('label', 'ta-size')); f.appendChild(el('span', '', 'I accept to lose €'));
           const inp = f.appendChild(el('input')); inp.type = 'number'; inp.min = '5'; inp.step = '5'; inp.inputMode = 'decimal'; inp.value = lsGet('sr.risk', '30');
           const outp = tp.appendChild(el('div', 'ta-line ta-sz'));
-          const calc = () => { const r = Math.max(0, parseFloat(inp.value) || 0), size = r / (risk / px); if (r) lsSet('sr.risk', String(r)); outp.textContent = r ? `Buy about €${Math.round(size / 10) * 10}. At ${fmtP(stop)} you lose about €${Math.round(r)}; at ${fmtP(A.res.p)} you gain about €${Math.round(size * rew / px)}. Fees not included (Revolut: €1 minimum per order).` : ''; };
+          const calc = () => { const r = Math.max(0, parseFloat(inp.value) || 0), size = r / (risk / px); if (r) lsSet('sr.risk', String(r)); outp.textContent = r ? `Buy ≈ €${Math.round(size / 10) * 10} · stop: −€${Math.round(r)} · target: +€${Math.round(size * rew / px)} · fees apart` : ''; outp.title = 'Fees not included (Revolut: €1 minimum per order).'; };
           inp.addEventListener('input', calc); calc();
         }
       }
@@ -1120,7 +1141,9 @@
       const q = live(), px = q ? q.price : rows[n - 1].close;
       const A = taNow();
       if (A) {
-        const nk = box.clientWidth < 560 ? 1 : 2, lab = (z) => z.kinds.slice(0, nk).join(' + ') + (z.kinds.length > nk ? ' +' + (z.kinds.length - nk) : '');   // short labels, the two nearest zones each side
+        // short labels, the two nearest zones each side; on the chart the names shortened (build 181: "50-day average" is "MA 50",
+        // "Fibonacci 38.2%" is "Fib 38.2%"); a tap on the line still gives the full words
+        const nk = box.clientWidth < 560 ? 1 : 2, lab = (z) => z.kinds.slice(0, nk).map(kindShort).join(' + ') + (z.kinds.length > nk ? ' +' + (z.kinds.length - nk) : '');
         for (const z of A.above.slice(0, 2)) out.push({ p: z.p, kind: 'res', label: lab(z), full: z.kinds.join(' + ') });
         for (const z of A.below.slice(0, 2)) out.push({ p: z.p, kind: 'sup', label: lab(z), full: z.kinds.join(' + ') });
       }

@@ -583,7 +583,7 @@
     const id = h.appendChild(el('span', 'sc-card-id')); id.appendChild(el('b', '', r.sym)); id.appendChild(el('span', 'g-muted', r.name || r.group || ''));
     if (r.od) h.appendChild(ringBox(r));
     b.appendChild(sparkBox(r));
-    const y = b.appendChild(el('span', 'sc-y')); y.appendChild(el('span', 'sc-tag sc-tag-sig', T('buy'))); if (r.od) y.appendChild(el('span', 'sc-card-t g-muted', `${p0(r.od.win)} ${T('tested')}`));
+    const y = b.appendChild(el('span', 'sc-y')); y.appendChild(el('span', 'sc-tag sc-tag-sig', T('buy'))); if (r.od) y.appendChild(el('span', 'sc-card-t g-muted', `${p0(r.od.win)} ${T('tested')}`));   // the figure is said here once; the ring beside it is its picture (build 181: no figure inside it)
     return b;
   }
   // ---- the asset in a sheet: what the row left out, and the way to its full page ----

@@ -712,7 +712,7 @@ div.av-pick { max-width: none; }
 .ch.is-full .ch-slot .av-verdict .tc-h, .ch.is-full .ch-slot .av-verdict .tc-top, .ch.is-full .ch-slot .av-verdict .tc-grid, .ch.is-full .ch-slot .av-verdict .tc-foot { display: none; }
 .ch.is-full .ch-slot .av-verdict .tc-line { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ch.is-full .ch-slot .av-verdict .tc-none { font-size: 12.5px; }
-.ch.is-full .ch-slot .av-verdict .fold-more { display: none; }   /* the folded footnote is not shown here, so nothing to unfold */
+.ch.is-full .ch-slot .av-verdict .fold::after { content: none; }   /* the folded footnote is not shown here, so nothing to unfold */
 @media (max-width: 380px) { .tc-cell b { font-size: 16px; } .tc-cell { padding: 6px 7px; } }
 @media (max-width: 700px) { .ch.is-full .ch-note:not(:empty) { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } }
 @media (max-height: 500px) { .ch.is-full .ch-slot .av-verdict { display: none; } .ch.is-full .ch-note:not(:empty) { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; } }
@@ -1081,9 +1081,12 @@ button.ab-ma-r:hover { background: var(--color-bg); } .ab-ma-r:focus-visible { o
 .sp-status { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 0 0 10px; font-size: 12.5px; }
 .sp-st { padding: 2px 8px; border-radius: 10px; background: rgba(22,150,70,0.1); color: var(--color-fg); }
 .sp-st.ok::before { content: '● '; color: #16a34a; } .sp-st.warn { background: rgba(217,119,6,0.12); } .sp-st.warn::before { content: '● '; color: #d97706; }
-/* long explanations: two lines, a tap opens them */
-.fold { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
-.fold-more { display: block; background: none; border: 0; padding: 0; margin: -2px 0 8px; font: inherit; font-size: 12px; font-weight: 600; color: var(--color-accent, #2563eb); cursor: pointer; }
+/* long explanations: one line ending in "…" and "more" on that same line; a tap opens them, "less" closes them (build 181) */
+.fold { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; position: relative; padding-right: 3.4em; }
+.fold::after, .is-unfold::after { font-size: 12px; font-weight: 600; color: var(--color-accent, #2563eb); white-space: nowrap; }
+.fold::after { content: 'more'; position: absolute; right: 0; top: 0; }
+.is-unfold { cursor: pointer; } .is-unfold::after { content: ' less'; }
+.fold:focus-visible, .is-unfold:focus-visible { outline: 2px solid #2962ff; outline-offset: 2px; border-radius: 3px; }
 /* asset page: the price over a period, as on eToro (the candles and tools one tap away) */
 .av-quick { display: grid; gap: 6px; }
 .av-quick[hidden], .av-qmore[hidden] { display: none; }
@@ -1546,6 +1549,9 @@ body, button, input, select, textarea { font-family: var(--font-anthropic-sans);
 .av-jump button { flex: none; border: 0; background: none; padding: 11px 0 10px; min-height: 42px; font: inherit; font-size: 14px; font-weight: 620; color: var(--color-fg-muted); cursor: pointer; }
 .av-jump button:active { color: var(--accent); }
 .av-page.is-wide .av-jump { display: none; }
+/* build 181: the parts are tabs, one shown at a time */
+.av-off { display: none !important; }
+.av-jump.is-tabs button[aria-selected="true"] { color: var(--color-fg); box-shadow: inset 0 -2px 0 var(--accent); }
 .av-verdict, .fv-g, .av-about, .av-ta, .av-stats { scroll-margin-top: 50px; }
 
 /* ---- Screener, rebuilt 25 Nov 2026 (Matteo: "not visual enough, very verbose, not catchy ... the tabs of the sector should be
@@ -1721,7 +1727,7 @@ body, button, input, select, textarea { font-family: var(--font-anthropic-sans);
 .g-deck { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 0 -12px; padding: 0 12px 2px; } .g-deck::-webkit-scrollbar { display: none; }
 .sc-card { flex: 0 0 min(286px, 78vw); scroll-snap-align: center; box-sizing: border-box; display: grid; gap: 12px; padding: 16px; border-radius: 22px; border: 1px solid var(--color-border-line); background: var(--color-panel); color: var(--color-fg); font: inherit; text-align: start; cursor: pointer; min-width: 0; }
 .sc-card-h { display: flex; align-items: center; gap: 12px; min-width: 0; } .sc-card-id { flex: 1 1 0; min-width: 0; display: grid; gap: 2px; } .sc-card-id b { font-size: 17px; font-weight: 800; } .sc-card-id span { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sc-card .sc-key { width: 52px; } .sc-card .sc-key small { display: none; } .sc-card .sc-ring { width: 52px; height: 52px; } .sc-card .sc-ring b { color: var(--accent); }
+.sc-card .sc-key { width: 52px; } .sc-card .sc-key small { display: none; } .sc-card .sc-ring { width: 52px; height: 52px; } .sc-card .sc-ring b { display: none; }   /* build 181: the figure is in the words under the line; said once */
 .sc-card .sc-spark { height: 56px; } .sc-card .sc-y { align-items: center; gap: 8px; } .sc-card-t { font-size: 12px; font-weight: 600; }
 /* Today: the holdings that moved most */
 .g-mrow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 2px; border: 0; border-bottom: 1px solid var(--color-border-line); border-radius: 0; background: none; box-shadow: none; }
