@@ -1546,13 +1546,25 @@
 
   // ---- your holdings, live -------------------------------------------------------------
   // European ETFs on Revolut with a live twin on eToro (the same fund on the London exchange)
-  const TWINS = { VUAA: [1040155, 'VUAA.L'], IS0E: [3228, 'SPGP.L'], QUTM: [1047540, 'QNTM.L'] };
+  // build 184: Invesco Physical Gold (8PSG) is on eToro itself (8PSG.DE, Xetra, in euros): priced as it is, not through GLD
+  const TWINS = { VUAA: [1040155, 'VUAA.L'], IS0E: [3228, 'SPGP.L'], QUTM: [1047540, 'QNTM.L'], '8PSG': [3393, '8PSG.DE'] };
   // eToro's own ids of assets you may hold that are not in the ranking: shares, and the coins Revolut X can list (TON, PEPE and SHIB are not on eToro)
   const LIVE_IDS = { NVDA: 1137, BTC: 100000, ETH: 100001, BCH: 100002, XRP: 100003, LTC: 100005, ETC: 100007, WIF: 100014, ADA: 100017, XLM: 100020, TRX: 100026,
     XTZ: 100032, DOT: 100037, LINK: 100040, UNI: 100041, DOGE: 100043, AAVE: 100044, FIL: 100045, ALGO: 100046, ATOM: 100047, MANA: 100048, POL: 100056,
     HBAR: 100061, SOL: 100063, CRV: 100068, FET: 100079, SAND: 100084, AVAX: 100085, APT: 100315, ONDO: 100323, SEI: 100326, INJ: 100330, ARB: 100333,
-    RENDER: 100334, OP: 100335, NEAR: 100337, TIA: 100338, SUI: 100340, ICP: 100417, TAO: 100418, HYPE: 100446, KAS: 100459, JUP: 100462 };
-  const idOfAny = (sym) => SRApp.idOf(sym) || LIVE_IDS[sym] || null;
+    RENDER: 100334, OP: 100335, NEAR: 100337, TIA: 100338, SUI: 100340, ICP: 100417, TAO: 100418, HYPE: 100446, KAS: 100459, JUP: 100462,
+    SLV: 4430, ORCL: 1135, '8PSG.DE': 3393 };
+  // build 184 (Matteo, 10 Dec 2026: "when you update my investments, the value never keeps up"): only the 34 symbols of the app's own list
+  // and the coins above had a live price, so a holding that follows anything else (PPFD = SLV, a new Oracle) stayed at the euro amount typed
+  // in for ever. Now any symbol of the nightly scan's catalogue (about 7,700 of eToro's assets) has its eToro id too.
+  let catIds = null, catMade = null;
+  const catalogueMade = () => (window.SRScreen && window.SRScreen.scanMade ? window.SRScreen.scanMade() : null);   // changes only when a new catalogue comes
+  const catalogueId = (sym) => {
+    const made = catalogueMade();
+    if (made && made !== catMade) { try { catIds = new Map(window.SRScreen.all().filter((r) => r.id).map((r) => [String(r.sym || '').toUpperCase(), +r.id])); catMade = made; } catch (e) { catIds = null; } }
+    return (catIds && catIds.get(String(sym || '').toUpperCase())) || null;
+  };
+  const idOfAny = (sym) => SRApp.idOf(sym) || LIVE_IDS[sym] || catalogueId(sym) || null;
   const COINS = new Set([...Object.keys(LIVE_IDS).filter((k) => LIVE_IDS[k] >= 100000), 'TON', 'PEPE', 'SHIB', 'BONK', 'EOS', 'IOTA', 'USDC', 'USDT']);
   const isCoin = (h) => !!h && h.ticker === h.tracks && COINS.has(h.ticker);
   function liveOf(h) {
@@ -1643,7 +1655,8 @@
   };
   SR.liveTotals = () => totals;
   SR.fmtPctLive = fmtPct; SR.fmtEurLive = fmtEur;
-  slowTicks.add(() => { computeLive(); SRApp.renderDraw('folio'); SRApp.renderDraw('foliototal'); });
+  let catSeen = null;   // build 184: once the catalogue has come, holdings that only it knows get their prices asked for
+  slowTicks.add(() => { const made = catalogueMade(); if (made && made !== catSeen) { catSeen = made; watchHoldings(); } computeLive(); SRApp.renderDraw('folio'); SRApp.renderDraw('foliototal'); });
   let warmed = false;
   function watchHoldings() {
     const H = holdingsLive();
