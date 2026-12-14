@@ -1016,12 +1016,16 @@
       // build 183: a chip on the chart: the side and the day, and how often such signals worked; or "No signal" and the score.
       // The whole line is its label (and on a long press)
       let chip = '';
-      if (buy && ln) { const d = /^(BUY|SELL) (\d{1,2} \w{3})/.exec(ln.textContent), w = /Worked (\d+(?:\.\d+)?)%/.exec(verdictEl.textContent); chip = (d ? d[1] + ' ' + d[2] : 'BUY') + (w ? ` · ${Math.round(+w[1])}%` : ''); }
+      if (buy && ln) { const d = /^(BUY|SELL) (\d{1,2} \w{3})/.exec(ln.textContent), w = /Worked (\d+(?:\.\d+)?)%/.exec(verdictEl.textContent), lv = /, (\d+)% live/.exec(verdictEl.textContent); chip = (d ? d[1] + ' ' + d[2] : 'BUY') + (w ? ` · ${Math.round(+w[1])}%` : '') + (lv ? ` · live ${lv[1]}%` : ''); }
       else if (txt) chip = 'No signal' + (m ? ` · ${m[1]}/${m[2]}` : '');
       miniEl.replaceChildren(el('b', '', frame.k), el('span', 'av-mini-text', chip));
       miniEl.title = txt; miniEl.setAttribute('aria-label', txt + '. View signal details'); miniEl.className = 'av-mini' + (buy ? ' is-buy' : '');
       const was = miniEl.hidden; miniEl.hidden = !txt; if (was !== miniEl.hidden && chFit) chFit();
     }
+    // the model's live record (screen.js live: scan.json): the strong signals' own once 100 have ended, else all buy signals; none under 100
+    const liveOf = (strong) => { const L = window.SRScreen && window.SRScreen.live ? window.SRScreen.live() : null; if (!L || !L.buy || !L.any || !(L.any.n >= 1000)) return null;
+      const T = strong && L.strong && L.strong.n >= 100 ? L.strong : L.buy; if (!(T.n >= 100)) return null;
+      return { win: T.w / T.n, n: T.n, base: L.any.w / L.any.n, strong: T === L.strong, day: new Date(L.from + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) }; };
     function drawVerdict() { try { drawVerdict0(); } finally { paintMini(); } }
     function drawVerdict0() {
       const ST = window.SR_TASTATS || {}, n = bars.length, H = horizon(), f1 = (x) => (x * 100).toFixed(1) + '%';
@@ -1030,12 +1034,17 @@
       const last = TR.filter((x) => x.res === 'open').pop();
       // the odds in a few words, from the model's record on candles of this size (cases it never saw)
       const M = (ST.model || {})[frame.k], unit = frame.k === '1D' ? 'day' : 'candle', big = (x) => x.toLocaleString('en-US');
-      const odds = (tr) => { if (!M) return `Not tested on ${frame.k} candles`; if (!M.ok) return `Not reliable on ${frame.k} candles: its edge was not steady in the test`; const b = tr.strong && M.strong ? M.strong : M.buy; return `Worked ${f1(b.win)} of ${big(b.n)} unseen cases (any ${unit} ${f1(b.base)})`; };
+      // build 185 (Matteo, 14 Dec 2026: "yes, go for it", to the live record beside each signal): on daily candles, the model's
+      // record since it was made (scan.json live, graded each night with the test's own rule) follows the history figure, always
+      // with its own "any day" beside it: in a falling month every buy fails more often, and the gap is what tells
+      const odds = (tr) => { if (!M) return `Not tested on ${frame.k} candles`; if (!M.ok) return `Not reliable on ${frame.k} candles: its edge was not steady in the test`; const b = tr.strong && M.strong ? M.strong : M.buy, L = frame.k === '1D' ? liveOf(tr.strong) : null, p0 = (x) => Math.round(x * 100) + '%';
+        return L ? `Worked ${p0(b.win)} in history, ${p0(L.win)} live (any ${unit}: ${p0(b.base)}, ${p0(L.base)})` : `Worked ${f1(b.win)} of ${big(b.n)} unseen cases (any ${unit} ${f1(b.base)})`; };
+      const liveNote = (tr) => { const L = frame.k === '1D' && M && M.ok ? liveOf(tr.strong) : null, b = M ? (tr.strong && M.strong ? M.strong : M.buy) : null; return L && b ? ` History: ${big(b.n)} cases it never saw, 1999 to 2026. Live: ${big(L.n)} ${L.strong ? 'strong ' : ''}signals of the nightly scan since ${L.day}, each counted once it ends.` : ''; };
       const words = (tr) => { const z = tr.state; if (!z) return ''; const av = frame.k === '1D' ? 'day' : 'candle', w = [`RSI ${Math.round(z.rsi)}`]; w.push(`${Math.abs(z.dma50).toFixed(1)} ATR ${z.dma50 < 0 ? 'under' : 'over'} its 50-${av} average`); w.push(z.dma200 >= 0 ? `above its ${z.sl200 > 0 ? 'rising' : 'falling'} 200-${av} average` : `below its ${z.sl200 > 0 ? 'rising' : 'falling'} 200-${av} average`); return w.join(', '); };
       const done = TR.filter((x) => x.res !== 'open'), w = done.filter((x) => x.res === 'win').length;
       const rec = done.length ? `on this chart ${w} of ${done.length} worked` : 'no earlier signal on this chart';
       verdictEl.appendChild(el('div', 'tc-h', H));
-      if (last) { verdictEl.classList.add('is-buy'); verdictEl.appendChild(tradeCard(last, { foot: `${odds(last)} · ${rec}. ${words(last) ? 'At the signal: ' + words(last) + '.' : ''}`.trim() })); }
+      if (last) { verdictEl.classList.add('is-buy'); verdictEl.appendChild(tradeCard(last, { foot: `${odds(last)} · ${rec}.${liveNote(last)} ${words(last) ? 'At the signal: ' + words(last) + '.' : ''}`.trim() })); }
       else {
         verdictEl.appendChild(el('div', 'tc-none', bars.length < 262 ? 'No signal: a year of candles is needed.' : 'No buy signal now.'));
         const mdl = window.SRTA && window.SRTA.model && window.SRTA.model();
