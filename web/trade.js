@@ -16,11 +16,11 @@
   const ARM = { buy: 'Nightly buys', short: 'Nightly shorts', 'fast-buy': 'Fast buys (1-hour)', 'fast-short': 'Fast shorts (1-hour)', hand: 'Opened by hand' };
   const FASTCLS = { 27: 'Indices', 28: 'Indices', 29: 'Indices', 32: 'Indices', 30: 'Indices', 31: 'Indices', 36: 'Indices', 18: 'Commodity', 19: 'Commodity', 17: 'Commodity', 1: 'Forex', 2: 'Forex', 5: 'Forex', 6: 'Forex', 4: 'Forex', 7: 'Forex' };
   const FASTSYM = { 27: 'SPX500', 28: 'NSDQ100', 29: 'DJ30', 32: 'GER40', 30: 'UK100', 31: 'FRA40', 36: 'JPN225', 18: 'GOLD', 19: 'SILVER', 17: 'OIL', 1: 'EURUSD', 2: 'GBPUSD', 5: 'USDJPY', 6: 'USDCHF', 4: 'USDCAD', 7: 'AUDUSD' };
-  const ui = { range: 'all', arm: 'all', sort: 'pl', tf: '60', style: 'candles', bench: false, histAll: false, open: {} };
+  const ui = { range: 'all', arm: 'all', sort: 'pl', tf: '60', style: 'candles', bench: false, ndx: false, histAll: false, open: {} };
   // a fold that stays as it was left: every reading of eToro (5 s) draws the parts again
   const fold = (box, key, cls, title, def) => { const d = box.appendChild(el('details', cls)); d.open = key in ui.open ? ui.open[key] : !!def; d.appendChild(el('summary', '', title)); d.addEventListener('toggle', () => { ui.open[key] = d.open; }); return d; };
-  try { const k = JSON.parse(localStorage.getItem('sr.pfChart') || '{}'); if (['1', '5', '15', '30', '60', '240', '1440'].includes(k.tf)) ui.tf = k.tf; if (k.style === 'line') ui.style = 'line'; ui.bench = !!k.bench; } catch (e) { /* defaults */ }
-  const keepUi = () => { try { localStorage.setItem('sr.pfChart', JSON.stringify({ tf: ui.tf, style: ui.style, bench: ui.bench })); } catch (e) { /* not kept */ } };
+  try { const k = JSON.parse(localStorage.getItem('sr.pfChart') || '{}'); if (['1', '5', '15', '30', '60', '240', '1440'].includes(k.tf)) ui.tf = k.tf; if (k.style === 'line') ui.style = 'line'; ui.bench = !!k.bench; ui.ndx = !!k.ndx; } catch (e) { /* defaults */ }
+  const keepUi = () => { try { localStorage.setItem('sr.pfChart', JSON.stringify({ tf: ui.tf, style: ui.style, bench: ui.bench, ndx: ui.ndx })); } catch (e) { /* not kept */ } };
   // the account's value between two readings of eToro (every 5 s), moved with each price eToro pushes for the open positions: minute by minute extremes kept in memory
   const liveMin = new Map(); let liveA = null, liveOff = null;
 
@@ -185,16 +185,41 @@
   const IV = { 1: 'OneMinute', 5: 'FiveMinutes', 15: 'FifteenMinutes', 30: 'ThirtyMinutes', 60: 'OneHour', 240: 'FourHours', 1440: 'OneDay' };
   // the S&P 500's own candles from eToro for the line over the account (the VM's half-hourly readings of it miss nights, weekends
   // and the hours since its last record, so the line went straight across them: Matteo, 22 Nov 2026). Kept a minute.
-  const SPX = { key: '', rows: null, at: 0, busy: false, err: 0 };
+  // Build 186: one store per index (the S&P 500 and the Nasdaq 100 can both be on; one shared store made them ask in turn for ever).
+  const REFC = new Map(), NDX = 28;
   function spxRows(id, step, from) {
-    const key = id + '|' + step, now = Date.now();
-    if (!(SPX.key === key && SPX.rows && now - SPX.at < 60000) && !SPX.busy && now - SPX.err > 30000 && window.SRLive && SRLive.candles && IV[step]) {
-      SPX.busy = true; const n = Math.max(5, Math.min(1000, Math.ceil((now - from) / (step * 60e3)) + 3));
-      SRLive.candles(id, IV[step], n, 1.5).then((rows) => { SPX.key = key; SPX.rows = rows || []; SPX.at = Date.now(); SPX.busy = false; SRApp.renderDraw('trade'); })
-        .catch(() => { SPX.busy = false; SPX.err = Date.now(); });
+    const S = REFC.get(id) || REFC.set(id, { key: '', rows: null, at: 0, busy: false, err: 0 }).get(id), key = id + '|' + step, now = Date.now();
+    if (!(S.key === key && S.rows && now - S.at < 60000) && !S.busy && now - S.err > 30000 && window.SRLive && SRLive.candles && IV[step]) {
+      S.busy = true; const n = Math.max(5, Math.min(1000, Math.ceil((now - from) / (step * 60e3)) + 3));
+      SRLive.candles(id, IV[step], n, 1.5).then((rows) => { S.key = key; S.rows = rows || []; S.at = Date.now(); S.busy = false; SRApp.renderDraw('trade'); })
+        .catch(() => { S.busy = false; S.err = Date.now(); });
     }
-    return SPX.key === key ? SPX.rows : null;
+    return S.key === key ? S.rows : null;
   }
+  // Build 186 (Matteo, 14 Dec 2026: "Add also the performance against nasdaq100"): the VM records only the S&P 500 beside the account, so
+  // the Nasdaq 100 is set to the account's value at the same moment (bench.t) from eToro's own candles of it: the price inside the candle
+  // that holds that moment, between its open and close by the time gone; before eToro's first candle there, the last close before it.
+  // Asked once (hourly candles, four-hourly or daily when the start is further back than 1,000 of them); kept for the session.
+  const NDXA = { key: '', px: null, busy: false, err: 0 };
+  function ndxAnchor(t0) {
+    const key = String(t0), now = Date.now();
+    if (NDXA.key !== key && !NDXA.busy && now - NDXA.err > 30000 && window.SRLive && SRLive.candles && t0 > 0) {
+      const iv = [[60, 'OneHour'], [240, 'FourHours'], [1440, 'OneDay']].find(([m]) => (now - t0) / (m * 60e3) + 3 <= 1000) || [1440, 'OneDay'], sec = iv[0] * 60e3;
+      NDXA.busy = true;
+      SRLive.candles(NDX, iv[1], Math.max(5, Math.min(1000, Math.ceil((now - t0) / sec) + 3)), 1.5).then((rows) => {
+        NDXA.busy = false; let px = null; const rs = (rows || []).filter((r) => r.close > 0).sort((a, b) => a.t - b.t);
+        for (const r of rs) { if (r.t > t0) break; px = r.t + sec > t0 && r.open > 0 ? r.open + (r.close - r.open) * (t0 - r.t) / sec : r.close; }
+        NDXA.key = key; NDXA.px = px > 0 ? px : null; NDXA.last = rs.length ? rs[rs.length - 1].close : null; if (!NDXA.px) NDXA.err = Date.now(); SRApp.renderDraw('trade');
+      }).catch(() => { NDXA.busy = false; NDXA.err = Date.now(); });
+    }
+    return NDXA.key === key ? NDXA.px : null;
+  }
+  // its price now: the live quote when it streams, else the newest candle this device holds of it
+  function ndxNow() {
+    const q = window.SRLive && SRLive.quotes && SRLive.quotes.get(NDX); if (q && q.price > 0 && Date.now() - (q.at || 0) < 5 * 60e3) return q.price;
+    const S = REFC.get(NDX), r = S && S.rows && S.rows.filter((x) => x.close > 0).slice(-1)[0]; return r ? r.close : NDXA.last || null;
+  }
+  window.__srNdxAnchor = NDXA;   // for the tests
   const RB = new Map(); let rbGen = 0;   // rbGen: a reset leaves the answers of the builds before it unused
   function heldTrades(M) {
     const Q = window.SRLive && SRLive.quotes, cv = (id) => { const q = Q && Q.get(id); return q && q.conv > 0 ? q.conv : 1; }, out = [];
@@ -259,19 +284,32 @@
     const T = { B, hdr, host, note, sig: '', n: 0, bars: [], hover: null, startLine: null, startAt: null, tf: 36e5 };
     T.api = SRChart.create(host, { id: 'demo-account', account: true, rangeLabel: 'Value change', priceFormat: (v) => '$' + Math.round(v).toLocaleString('en-US'), height: () => (window.innerWidth >= 900 ? Math.max(420, Math.min(620, window.innerHeight - 380)) : 0),
       onFull: (on) => { if (on) T.api.slot.replaceChildren(hdr); else B.insertBefore(hdr, host); },   // in full view the time frames and the figures move above the chart, as on an asset
-      onHover: (b) => { T.hover = b ? T.bars.find((k) => k.time === b.time) || null : null; T.say(); } });
+      onHover: (b) => { T.hover = b ? T.bars.find((k) => k.time === b.time) || null : null; T.say(); },
+      onRange: (shared, range) => { const v = range ? [range.first.time, range.last.time] : null; if (!T.view || !v || v[0] !== T.view[0] || v[1] !== T.view[1]) { T.view = v; T.say(); } } });
     const L = window.LightweightCharts, { chart: ch, candles } = T.api.lw(), blue = cssVar('--sr-c1', '#2563eb');
     T.candles = candles;
     T.line = ch.addSeries(L.AreaSeries || L.LineSeries, { lineColor: blue, topColor: 'rgba(37,99,235,0.22)', bottomColor: 'rgba(37,99,235,0.02)', color: blue, lineWidth: 2, priceLineVisible: false, lastValueVisible: true, visible: false }, 0);
     T.bench = ch.addSeries(L.LineSeries, { color: '#f59e0b', lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, visible: false }, 0);
+    T.ndx = ch.addSeries(L.LineSeries, { color: cssVar('--sr-c3', '#8e5bd9'), lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, visible: false }, 0);
     T.marks = !!(L.createSeriesMarkers && T.api.setMarks);   // the chart draws them: none, dots, or dots with their figures, by its view and the room there is
     T.offBack = window.SRLive && SRLive.onBack ? SRLive.onBack(() => T.host.isConnected && T.api.back()) : null;   // Back leaves the full view or a drawing tool first
     T.destroy = () => { if (T.offBack) T.offBack(); try { T.api.destroy(); } catch (e) { /* gone */ } };
     T.say = () => { const lg = T.legend, k = T.hover || T.bars[T.bars.length - 1]; if (!lg || !k) return; const d = k.close - k.open, f = (v) => Math.round(v).toLocaleString('en-US');
       lg.textContent = ''; lg.appendChild(el('span', 't-leg-t', new Date(k.b).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })));
       for (const [n, v] of [['O', k.open], ['H', k.high], ['L', k.low], ['C', k.close]]) { lg.appendChild(el('span', 't-leg-k', n)); lg.appendChild(el('span', '', f(v))); }
-      lg.appendChild(el('span', sign(d), `${usd2(d)} (${pc(k.open ? 100 * d / k.open : 0)})`)); };
+      lg.appendChild(el('span', sign(d), `${usd2(d)} (${pc(k.open ? 100 * d / k.open : 0)})`)); T.sayIdx(); };
+    // build 186: under the chart's "Value change in view" (the account's), each index that is on, from the first to the last of its points
+    // in the same view, so the three read side by side; its mark is its line's colour
+    T.sayIdx = () => { const X = T.api.rangeExtra; if (!X) return; const parts = [];
+      for (const [on, D, name, cls] of [[ui.bench, T.benchData, 'S&P 500', ''], [ui.ndx, T.ndxData, 'Nasdaq 100', ' t-ref-ndx']]) { const w = on ? inView(T, D) : null; if (w != null) parts.push([name, cls, w]); }
+      const sig = parts.map((x) => x[0] + x[2].toFixed(2)).join('|'); if (X.dataset.sig === sig) return; X.dataset.sig = sig; X.textContent = ''; X.hidden = !parts.length;
+      parts.forEach(([name, cls, w], i) => { if (i) X.appendChild(document.createTextNode(' · ')); const r = X.appendChild(el('span', 't-leg-ref' + cls, name + ' ')); r.appendChild(el('span', 't-leg-refv ' + sign(w), pc(w))); r.dataset.v = String(Math.round(w * 100) / 100); }); };
     return T;
+  }
+  function inView(T, D) {
+    if (!D || !T.bars.length) return null; const v = T.view || [T.bars[0].time, T.bars[T.bars.length - 1].time]; let a = null, b = null;
+    for (const k of T.bars) { if (k.time < v[0]) continue; if (k.time > v[1]) break; const x = D.get(k.time); if (x == null) continue; if (a == null) a = x; b = x; }
+    return a > 0 && b > 0 ? 100 * (b / a - 1) : null;
   }
   function chart(B, M) {
     const C = M.curve;
@@ -280,10 +318,11 @@
     // what is drawn again at each reading: the time frames, the figures of the candle, the line under the chart
     const H = tv.hdr; H.textContent = '';
     const fv = H.appendChild(el('div', 't-fullval')), fb = fv.appendChild(el('b', '', 'Demo account ')); showValue(fb.appendChild(el('span', 't-fullv')), tv.liveV > 0 && Math.abs(tv.liveV - M.value) < M.value * 0.01 ? tv.liveV : M.value, true); if (M.perf.total != null) { fv.appendChild(el('span', sign(M.perf.total), ` ${usd2(M.perf.total)} (${pc(M.perf.totalPct)})`)); fv.appendChild(el('span', 't-since', ' since the start')); }
-    const bar = H.appendChild(el('div', 't-chips t-tfs')), chip = (key, val, label) => { const b = bar.appendChild(el('button', 't-chip' + (ui[key] === val ? ' on' : ''), label)); b.type = 'button'; b.addEventListener('click', () => { ui[key] = key === 'bench' ? !ui.bench : val; keepUi(); SRApp.renderDraw('trade'); }); return b; };
+    const bar = H.appendChild(el('div', 't-chips t-tfs')), chip = (key, val, label) => { const b = bar.appendChild(el('button', 't-chip' + (ui[key] === val ? ' on' : ''), label)); b.type = 'button'; b.addEventListener('click', () => { ui[key] = key === 'bench' || key === 'ndx' ? !ui[key] : val; keepUi(); SRApp.renderDraw('trade'); }); return b; };
     for (const [k, l] of [['1', '1m'], ['5', '5m'], ['15', '15m'], ['30', '30m'], ['60', '1h'], ['240', '4h'], ['1440', '1D']]) chip('tf', k, l);
     bar.appendChild(el('span', 't-sep', '·')); chip('style', 'candles', 'Candles'); chip('style', 'line', 'Line');
-    bar.appendChild(el('span', 't-sep', '·')); const bb = chip('bench', true, 'S&P 500'); bb.classList.toggle('on', !!ui.bench);
+    bar.appendChild(el('span', 't-sep', '·')); const bb = chip('bench', true, 'S&P 500'); bb.classList.toggle('on', !!ui.bench); bb.classList.add('t-chip-ref'); bb.setAttribute('aria-pressed', String(!!ui.bench));
+    const bn = chip('ndx', true, 'Nasdaq 100'); bn.classList.toggle('on', !!ui.ndx); bn.classList.add('t-chip-ref', 't-ref-ndx'); bn.setAttribute('aria-pressed', String(!!ui.ndx));   // build 186: its colour is its line's, so the chips are the key
     tv.legend = H.appendChild(el('div', 't-legend')); tv.note.textContent = '';
     if (C.length < 2) { tv.host.hidden = true; tv.note.textContent = 'The chart fills in as the account is followed: one point every 5 minutes from the VM, and every reading of this device.'; return; }
     tv.host.hidden = false;
@@ -322,8 +361,14 @@
     else if (Bn && Bn.px > 0 && Bn.value > 0) for (const p of (M.P.curve || [])) if (p[2] > 0) bp.set(Math.floor(p[0] / tf) * tf / 1000, +(Bn.value * p[2] / Bn.px).toFixed(2));
     // only at the account's own candles: a point between them would add a slot to the chart's time line and push the candles apart
     const bd = bars.filter((k) => bp.has(k.time)).map((k) => ({ time: k.time, value: bp.get(k.time) }));
-    tv.bench.setData(bd); tv.bench.applyOptions({ visible: !!ui.bench && bd.length > 1 });
+    tv.bench.setData(bd); tv.bench.applyOptions({ visible: !!ui.bench && bd.length > 1 }); tv.benchData = bd.length > 1 ? new Map(bd.map((p) => [p.time, p.value])) : null;
     tv.host.__bench = bd.map((p) => p.time); tv.host.dataset.benchFrom = sp && sp.length ? 'candles' : 'vm';   // for the tests
+    // build 186: the Nasdaq 100 the same way, from the account's value when the S&P 500 was first recorded (bench.t, bench.value)
+    const na = ui.ndx && Bn && Bn.value > 0 && Bn.t > 0 ? ndxAnchor(Bn.t) : null, nr = na ? spxRows(NDX, step, bars[0].b) : null, np = new Map();
+    if (nr) for (const r of nr) if (r.close > 0) np.set(Math.floor(r.t / tf) * tf / 1000, +(Bn.value * r.close / na).toFixed(2));
+    const nd = bars.filter((k) => np.has(k.time)).map((k) => ({ time: k.time, value: np.get(k.time) }));
+    tv.ndx.setData(nd); tv.ndx.applyOptions({ visible: !!ui.ndx && nd.length > 1 }); tv.ndxData = nd.length > 1 ? new Map(nd.map((p) => [p.time, p.value])) : null;
+    tv.host.dataset.ndx = String(ui.ndx ? nd.length : 0); tv.host.__ndx = nd.map((p) => [p.time, p.value]);   // for the tests
     // where the program's trades opened and closed
     if (tv.marks) { const have = new Set(bars.map((k) => k.time)), at = (ms) => Math.floor(ms / tf) * tf / 1000, mk = [];
       for (const p of M.positions) if (p.t && isFinite(p.opened) && have.has(at(p.opened))) mk.push({ time: at(p.opened), position: 'belowBar', color: p.side > 0 ? up : down, shape: p.side > 0 ? 'arrowUp' : 'arrowDown', text: p.sym });
@@ -333,7 +378,7 @@
     const lo0 = Math.min(...bars.map((k) => k.low)), hi0 = Math.max(...bars.map((k) => k.high));
     const how = rebuilt ? `Candles worked out from eToro's own ${({ 1: '1-minute', 5: '5-minute', 15: '15-minute', 30: '30-minute', 60: '1-hour', 240: '4-hour', 1440: 'daily' })[step]} candles of the ${RBk.assets || ''} assets the account held, set on ${RBk.n} real readings of the account; the last one moves with the live value.${RBk.err ? ' ' + RBk.err + ': asked again in 10 s.' : ''} `
       : RBk && RBk.err ? `Only the readings of the account are drawn: ${RBk.err}. Asked again in 10 s. ` : RBk && RBk.busy ? 'Working out the candles from eToro\'s prices of what the account held… meanwhile only the readings of the account are drawn. ' : '';
-    tv.note.textContent = `${how}Since the first reading: ${usd2(C[C.length - 1][1] - C[0][1])} (${pc(100 * (C[C.length - 1][1] / C[0][1] - 1))}), low ${usd(lo0)}, high ${usd(hi0)}. The same chart as the markets: drag to move, pinch or scroll to zoom, the tools above it to draw and measure, the square for the full view. Arrows: a trade of the program opened; dots: one closed, with its result. The dashed line is the starting value${ui.bench ? '; the orange line is the S&P 500 over the same hours' : ''}.`;
+    tv.note.textContent = `${how}Since the first reading: ${usd2(C[C.length - 1][1] - C[0][1])} (${pc(100 * (C[C.length - 1][1] / C[0][1] - 1))}), low ${usd(lo0)}, high ${usd(hi0)}. The same chart as the markets: drag to move, pinch or scroll to zoom, the tools above it to draw and measure, the square for the full view. Arrows: a trade of the program opened; dots: one closed, with its result. The dashed line is the starting value${ui.ndx ? '; the purple line is the Nasdaq 100 over the same hours, set to the account\'s value when the S&P 500 was first recorded' : ''}${ui.bench ? '; the orange line is the S&P 500 over the same hours' : ''}.`;
   }
 
   // ---- the value between two readings of the account, from the prices eToro pushes (its WebSocket, as on the asset charts): up to four
@@ -712,7 +757,8 @@
     // 4b. against a yardstick, the twin without a target, and how far trades went
     sec('Against a yardstick');
     const B = P.bench, lastC = (P.curve || []).filter((p) => p.length > 2).slice(-1)[0];
-    if (B && lastC && B.px > 0 && B.value > 0) { const a = 100 * (lastC[1] / B.value - 1), b = 100 * (lastC[2] / B.px - 1); root.appendChild(el('div', 'g-line', `Since ${when(B.t)}: the account ${pc(a)}, the S&P 500 ${pc(b)}. The account keeps most of its money in cash, so on a strong day for shares it will lag, and on a weak day it will fall less.`)); }
+    if (B && lastC && B.px > 0 && B.value > 0) { const a = 100 * (lastC[1] / B.value - 1), b = 100 * (lastC[2] / B.px - 1), n0 = B.t > 0 ? ndxAnchor(B.t) : null, n1 = n0 ? ndxNow() : null, c = n0 && n1 ? 100 * (n1 / n0 - 1) : null;
+      root.appendChild(el('div', 'g-line', `Since ${when(B.t)}: the account ${pc(a)}, the S&P 500 ${pc(b)}${c != null ? `, the Nasdaq 100 ${pc(c)}` : ''}. The account keeps most of its money in cash, so on a strong day for shares it will lag, and on a weak day it will fall less.`)); }
     else root.appendChild(el('div', 'g-hint', 'The S&P 500 is recorded beside the account from the next half hour on; the comparison appears here.'));
     const withCost = mine.filter((c) => c.t.riskMoney > 0 && c.t.cost), costR = withCost.length ? withCost.reduce((a, c) => a + ((c.fees || 0) + (c.t.cost.spread || 0)) / c.t.riskMoney, 0) / withCost.length : null;
     root.appendChild(el('div', 'g-line', costR == null ? 'A coin flip on the same trades would lose their costs; the figure appears with the first closed trades.' : `A coin flip on the same ${withCost.length} trades (same assets, same moments, same stops and targets) would have given about ${rtxt(-costR)} per trade: it loses the costs and nothing else. The program gave ${rtxt(judge(withCost.map((c) => c.r)).mean)}.`));

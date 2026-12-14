@@ -187,6 +187,7 @@
     const rangeBar = root.appendChild(el('div', 'ch-range')); rangeBar.hidden = true;
     const rangeStatus = rangeBar.appendChild(el('div', 'ch-range-status'));
     const rangeValue = rangeStatus.appendChild(el('b'));
+    const rangeExtra = rangeStatus.appendChild(el('span', 'ch-range-x')); rangeExtra.hidden = true;   // a span: the line's own rules for its date (its div) stay its own   // build 186: the page's own figures for the same view (the demo: its indices)
     const rangeDates = rangeStatus.appendChild(el('div'));
     const dateButton = rangeBar.appendChild(el('button', 'ch-dates')); dateButton.type = 'button'; dateButton.setAttribute('aria-expanded', 'false');
     dateButton.innerHTML = svg(ICON.cal); dateButton.appendChild(el('span', 'ch-dates-w', 'Dates')); dateButton.title = 'Dates';   // build 183: an icon in the compact row, the word elsewhere
@@ -1213,7 +1214,7 @@ slot, fit: () => { sizeMain(); }, note: (t) => { noteEl.textContent = t || ''; }
       setTrades(x) { marks = Array.isArray(x) ? x : []; redraw(); },
       setMine(x) { mine = Array.isArray(x) ? x : []; bMine.hidden = !mine.length; root.dataset.mine = String(mine.length); redraw(); },
       setBench(b) { if (b === bench) return; bench = Array.isArray(b) ? b : []; if (bars.length) applyIndicators(); },
-      overlay: ovl,
+      overlay: ovl, rangeExtra,
       lead(e) { tools.insertBefore(e, bClose.nextSibling); sizeMain(); },   // build 183: the page's time frame button, first in the row
       setLiq(m) { if (m === liq) return; liq = m && (m.long || m.short) ? m : null; bLiq.hidden = !liq; redraw(); },
       compareSlot, compareButton: bCompare,

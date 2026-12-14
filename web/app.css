@@ -2129,3 +2129,9 @@ button.bk-tr { cursor: pointer; }
 .sc-strip-w.is-grid .sc-map.sc-strip .sc-tile:not(.sc-sect) { min-height: 42px; padding: 4px 3px; border-radius: 11px; }
 .sc-strip-w.is-grid .sc-tile:not(.sc-sect) b { font-size: 12px; } .sc-strip-w.is-grid .sc-tile:not(.sc-sect) > span { font-size: 13px; }
 .ch.is-full .ch-ovl > .av-mini { display: none; }   /* build 183: the full view's title line already says the signal */
+
+/* build 186: the Nasdaq 100 beside the S&P 500 on the demo's chart; each chip and figure carries its line's colour */
+.t-chip-ref.t-ref-ndx::before, .t-leg-ref.t-ref-ndx::before { background: var(--sr-c3); }
+.ch-range-x { font-size: 12.5px; line-height: 1.35; color: var(--color-fg-muted); margin-top: 1px; }
+.ch-range-x:not([hidden]) { display: block; }
+.ch-range-x .t-leg-ref { white-space: nowrap; }
