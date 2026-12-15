@@ -50,7 +50,7 @@
   // the etoro demo portfolio with the sp500, with the reference asset. For example the gold only portfolio can be compared with
   // actual gold holding"): the same markets as the VM's "Against holding" figures (engine.js, versus), read as eToro's candles
   const REF = { gold: { id: 18, name: 'Gold' }, etoro: { id: 27, name: 'S&P 500' }, crypto: { id: 100000, name: 'Bitcoin' } }, IV = { 1: 'OneMinute', 5: 'FiveMinutes', 15: 'FifteenMinutes', 60: 'OneHour', 240: 'FourHours', 1440: 'OneDay' };
-  const SHORT = { orb: 'Opening range', revert: 'Back to average', squeeze: 'Squeeze', momo: 'Push', breakout: 'Breakout', dip: 'Dip', random: 'Random', noise: 'Out of range', low: '7-day low', tom: 'Turn of month' };
+  const SHORT = { tsmom: '12-month trend', cross: '50/200 cross', orb: 'Opening range', revert: 'Back to average', squeeze: 'Squeeze', momo: 'Push', breakout: 'Breakout', dip: 'Dip', random: 'Random', noise: 'Out of range', low: '7-day low', tom: 'Turn of month' };
   // a rule on slower bars carries its speed in its name ("momo15": the push on 15-minute bars)
   const barName = (k) => (+k === 1440 ? 'daily' : +k >= 60 && +k % 60 === 0 ? `${+k / 60}-hour` : `${k}-minute`), barShort = (k) => (+k === 1440 ? 'daily' : +k >= 60 && +k % 60 === 0 ? `${+k / 60} h` : `${k} min`);
   const short = (r) => { const m = /^([a-z]+?)(\d+)$/.exec(r || ''); return m ? `${SHORT[m[1]] || m[1]} · ${barShort(m[2])}` : SHORT[r] || r || ''; }, isRandom = (r) => /^random\d*$/.test(r || '');
@@ -732,6 +732,15 @@
     }
     box.appendChild(el('div', 'g-hint', 'The lab learns and drops lessons by itself, from its paper trades and its history, with no new version of the app: each one appears here and in the journal. A lesson must lose after costs, 0.15 R a signal worse than the rest, and stand out from luck among every circumstance tested.'));
   }
+  // build 187: the strategy pipeline (engine.js CANDIDATES, RETIRE): the researched ideas waiting or under test, and the rules retired
+  // because they lose even before costs; one line, the rest behind a tap
+  function pipelineBox(box, key, L, D) {
+    const P = D && D.pipeline; if (!P) return; const cs = P.candidates || [], rt = Object.entries(P.retired || {}); if (!cs.length && !rt.length) return;
+    const on = cs.filter((c) => c.live), d = SRApp.disclosure(box, `lab-${key}-pipeline`, `New ideas: ${on.length} under test, ${cs.length - on.length} waiting · ${rt.length} rule${rt.length === 1 ? '' : 's'} retired`); d.classList.add('t-labpipe');
+    for (const c of cs) d.appendChild(el('div', 'g-line', `${short(c.rule)}: ${c.live ? `under test since ${c.from}` : `starts on ${c.from}`}${c.n ? ` · ${c.n} paper trade${c.n === 1 ? '' : 's'}, ${rtxt(c.mR)} each after costs` : ''}`));
+    for (const [r, x] of rt) d.appendChild(el('div', 'g-line', `${short(r)}: retired on ${x.since}, ${rtxt(x.mG)} a trade before costs at its best exit, over ${Number(x.n).toLocaleString('en-US')} paper trades`));
+    d.appendChild(el('div', 'g-hint', 'Each new idea is written down with its source before it is tested, and counts in the luck test from the first day. A rule that loses even before costs, beyond doubt, stops trading on paper; its replay goes on.'));
+  }
   function searchBox(box, key, L, D) {
     const B = LB.bt && LB.bt.labs && LB.bt.labs[key], S = (D && D.search) || (B && B.search); if (!S || !(S.K >= 0)) return;
     head(box, 'How many strategies, and is any beyond luck?');
@@ -916,7 +925,7 @@
       splitBox(P.now, key, L, V); openBox(P.now, key, L, V); statsBox(P.now, L, D); trendBox(P.now, key, L, D);
       historyBox(P.trades, key, L, D); closedBox(P.trades, key, L, D); reviewBox(P.trades, D); breakdownBox(P.trades, key, D);
       backtestBox(P.history, key, L); weekendBox(P.history, key, L, D); shortsBox(P.history, key, L, D); speedsBox(P.history, key, L, D); scanBox(P.history, key, L);
-      lessonsBox(P.learning, key, L, D); searchBox(P.learning, key, L, D); journalBox(P.learning, key, L, D); setupsBox(P.learning, key, L, D); restBox(P.learning, key, L, D);
+      lessonsBox(P.learning, key, L, D); pipelineBox(P.learning, key, L, D); searchBox(P.learning, key, L, D); journalBox(P.learning, key, L, D); setupsBox(P.learning, key, L, D); restBox(P.learning, key, L, D);
       for (const k of Object.keys(P)) if (!P[k].childElementCount) P[k].appendChild(el('div', 'g-hint', 'Nothing here yet.'));
       R.body.replaceChildren(f);
     }

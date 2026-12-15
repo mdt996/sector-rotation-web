@@ -13,7 +13,7 @@
   const when = (t) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const clock = (t) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const span = (ms) => { const h = ms / 3600e3; return h < 1 ? Math.max(1, Math.round(ms / 60e3)) + ' min' : h < 48 ? Math.round(h) + ' h' : Math.round(h / 24) + ' days'; };
-  const ARM = { buy: 'Nightly buys', short: 'Nightly shorts', 'fast-buy': 'Fast buys (1-hour)', 'fast-short': 'Fast shorts (1-hour)', hand: 'Opened by hand' };
+  const ARM = { buy: 'Nightly buys', short: 'Nightly shorts', 'fast-buy': 'Fast buys (1-hour)', 'fast-short': 'Fast shorts (1-hour)', core: 'Trend core (SPY, QQQ)', hand: 'Opened by hand' };   // core: build 187 (the program's version 7)
   const FASTCLS = { 27: 'Indices', 28: 'Indices', 29: 'Indices', 32: 'Indices', 30: 'Indices', 31: 'Indices', 36: 'Indices', 18: 'Commodity', 19: 'Commodity', 17: 'Commodity', 1: 'Forex', 2: 'Forex', 5: 'Forex', 6: 'Forex', 4: 'Forex', 7: 'Forex' };
   const FASTSYM = { 27: 'SPX500', 28: 'NSDQ100', 29: 'DJ30', 32: 'GER40', 30: 'UK100', 31: 'FRA40', 36: 'JPN225', 18: 'GOLD', 19: 'SILVER', 17: 'OIL', 1: 'EURUSD', 2: 'GBPUSD', 5: 'USDJPY', 6: 'USDCHF', 4: 'USDCAD', 7: 'AUDUSD' };
   const ui = { range: 'all', arm: 'all', sort: 'pl', tf: '60', style: 'candles', bench: false, ndx: false, histAll: false, open: {} };
@@ -97,7 +97,7 @@
       for (const o of D.positions || []) {
         const t = known(o), u = o.unrealizedPnL || {}, LP = window.SRLive && window.SRLive.positionPL ? window.SRLive.positionPL(o) : { pl: +u.pnL || 0, rate: +u.closeRate || null }, plv = LP.pl;   // from the live price, as eToro works it out
         const now = LP.rate || +u.closeRate || +o.openRate, side = o.isBuy ? 1 : -1, expo = Math.abs(+u.exposureInAccountCurrency || (+o.amount || 0) * (+o.leverage || 1)) * (+u.closeRate > 0 ? now / +u.closeRate : 1);
-        const stop = t && t.softStop ? t.stop : +o.stopLossRate > 0 ? +o.stopLossRate : t ? t.stop : 0, target = +o.takeProfitRate > 0 ? +o.takeProfitRate : t ? t.target : 0;
+        const core = !!(t && t.core), stop = core ? 0 : t && t.softStop ? t.stop : +o.stopLossRate > 0 ? +o.stopLossRate : t ? t.stop : 0, target = core ? 0 : +o.takeProfitRate > 0 ? +o.takeProfitRate : t ? t.target : 0;   // a lot of the trend core has neither: its exit is the trend
         const risk = stop > 0 ? expo * Math.abs(now - stop) / now : 0;                        // what is lost from here if the stop is hit
         out.positions.push({ o, t, id: o.instrumentID, sym: symOf(o.instrumentID, t), cls: clsOf(o.instrumentID, t), arm: t ? t.arm : 'hand', side, lev: +o.leverage || 1, entry: +o.openRate, now, stop, target, soft: !!(t && t.softStop), etoroStop: +o.stopLossRate || 0,
           amount: +o.amount || 0, expo, pl: plv, plLive: !!LP.live, plPct: (+o.amount || 0) > 0 ? 100 * plv / +o.amount : 0, move: 100 * side * (now / +o.openRate - 1), r: t && t.riskMoney > 0 ? plv / t.riskMoney : null, risk, opened: Date.parse(o.openDateTime), due: t ? Date.parse(t.due) : null, fees: (+o.totalExternalFees || 0) + (+o.totalFees || 0), score: t ? t.score : null });
@@ -119,7 +119,7 @@
     for (const h of (L.hist || [])) {
       if (P.start && String(h.closeTimestamp) < P.start) continue;
       const t = recClosed.find((q) => q.positionId === h.positionId) || rec.find((q) => q.positionId === h.positionId) || null, side = h.isBuy === false ? -1 : 1, net = +h.netProfit || 0;
-      const sl = +h.stopLossRate || (t ? t.stop : 0), tp = +h.takeProfitRate || (t ? t.target : 0), x = +h.closeRate;
+      const core = !!(t && t.core), sl = core ? 0 : +h.stopLossRate || (t ? t.stop : 0), tp = core ? 0 : +h.takeProfitRate || (t ? t.target : 0), x = +h.closeRate;
       const how = t && t.how ? t.how : tp > 0 && (side > 0 ? x >= tp * 0.9995 : x <= tp * 1.0005) ? 'target' : sl > 0 && (side > 0 ? x <= sl * 1.0005 : x >= sl * 0.9995) ? 'stop' : 'closed before either';
       out.closed.push({ h, t, id: h.instrumentId, sym: symOf(h.instrumentId, t), cls: clsOf(h.instrumentId, t), arm: t ? t.arm : 'hand', side, lev: +h.leverage || 1, entry: +h.openRate, exit: x, net, fees: +h.fees || 0, r: t && t.riskMoney > 0 ? net / t.riskMoney : null, how, opened: Date.parse(h.openTimestamp), at: Date.parse(h.closeTimestamp), amount: +h.investment || +h.initialInvestment || (+h.units > 0 && +h.openRate > 0 ? +h.units * +h.openRate / (+h.leverage || 1) : 0) });   // eToro's history has investment and units
     }
@@ -454,6 +454,10 @@
     tile(g, 'Costs paid', usd(st.fees), 'fees booked by eToro');
     // risk, exposure and the trade statistics: one fold (the audit of 24 Nov 2026: 15 tiles under the chart)
     for (const [k, v] of Object.entries(M.P.paused || {})) root.appendChild(el('div', 'g-line g-warn', `Paused by the program: ${ARM[k] || k} since ${v.since} (${v.why}).`));
+    // build 187: the trend core in one line, each fund in or out; the two averages and the date of the last turn behind a tap
+    { const C = M.P.core || {}, fs = [3000, 3006].map((id) => C[id]).filter((x) => x && x.s); if (fs.length) { const d = SRApp.disclosure(root, 'demo-core', `Trend core: ${fs.map((x) => `${x.s} ${x.up ? 'in' : 'out'}`).join(' · ')}`); d.classList.add('t-core');
+      for (const x of fs) d.appendChild(el('div', 'g-line', `${x.s}: 50-day average ${x.fast} ${x.up ? 'above' : 'under'} its 200-day ${x.slow} since ${x.since}, so ${x.up ? 'held' : 'in cash'}.`));
+      d.appendChild(el('div', 'g-hint', 'About a quarter of the account in each fund while its 50-day average is above its 200-day, bought as cash allows; sold when it falls under. No stop or target.')); } }
     const more = SRApp.disclosure(root, 'trading-more', 'Risk, exposure and statistics'); root = more;
     head(root, 'Risk'); g = root.appendChild(el('div', 'g-stats'));
     tile(g, 'Worst fall so far', f.dd < 0 ? pc(f.dd) : '0%', `from a high of ${usd(f.peak || M.value)}`, f.dd < -0.005 ? 'down' : '');
@@ -625,10 +629,12 @@
   // ---- Rules and review ----
   function review(root) {
     const M = calc(), P = M.P, R = M.rules, V = S().review(), E = V && V.entries ? V.entries.slice().reverse() : []; root.textContent = '';
-    head(root, 'Daily review');
+    head(root, 'Reviews');
     if (!E.length) root.appendChild(el('div', 'g-hint', 'The first review appears here after its first morning run (06:47).'));
-    E.slice(0, 7).forEach((e) => { const d = fold(root, 'rev:' + e.date, 't-rev', '', false); d.firstChild.remove(); d.appendChild(el('summary', '', `${dayKey(e.date + 'T12:00:00Z')}${e.account && e.account.equity ? ` · ${usd(e.account.equity)}` : ''}${(e.decisions || []).length ? ` · ${e.decisions.length} decision${e.decisions.length > 1 ? 's' : ''}` : ''}`));
-      for (const [k, t] of [['health', 'Health'], ['decisions', 'Decisions'], ['questions', 'Questions asked'], ['next', 'Next']]) { if (!(e[k] || []).length) continue; d.appendChild(el('div', 't-revh', t)); for (const x of e[k]) d.appendChild(el('div', /^ALERT/.test(x) ? 'g-line g-warn' : 'g-line', x)); } });
+    // build 187: the weekly review (a scheduled session that reads every record and improves what it may) writes into the same file,
+    // with what the week showed, what it changed and what needs Matteo's yes; it is named as such, its proposals counted in its title
+    E.slice(0, 7).forEach((e) => { const wk = e.kind === 'weekly', d = fold(root, 'rev:' + (wk ? 'w' : '') + e.date, 't-rev' + (wk ? ' t-revw' : ''), '', false); d.firstChild.remove(); d.appendChild(el('summary', '', `${wk ? 'Weekly review · ' : ''}${dayKey(e.date + 'T12:00:00Z')}${e.account && e.account.equity ? ` · ${usd(e.account.equity)}` : ''}${(e.proposals || []).length ? ` · ${e.proposals.length} need${e.proposals.length > 1 ? '' : 's'} your yes` : ''}${(e.decisions || []).length ? ` · ${e.decisions.length} decision${e.decisions.length > 1 ? 's' : ''}` : ''}`));
+      for (const [k, t] of [['health', 'Health'], ['findings', 'What the week showed'], ['changes', 'Changed'], ['proposals', 'Needs your yes'], ['decisions', 'Decisions'], ['questions', 'Questions asked'], ['next', 'Next']]) { if (!(e[k] || []).length) continue; d.appendChild(el('div', 't-revh', t)); for (const x of e[k]) d.appendChild(el('div', /^ALERT/.test(x) ? 'g-line g-warn' : 'g-line', x)); } });
     const A = S().audit();
     if (A && A.live) {
       const tr = A.live.trades || [], bad = tr.filter((x) => (x.issues || []).length), ms = A.live.missed || [];

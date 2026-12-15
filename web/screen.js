@@ -490,7 +490,7 @@
     S.appendChild(el('p', 'sc-hc-n', 'Companies worth $2 billion or more. Score: the share of ranked companies it beats on profit, cash flow, debt, growth and outlook (0 to 100). A reading of figures, not advice.'));
   }
   // from an asset's page: the list in that field, the asset found and lit up (a sector narrows it to the asset's sector)
-  let hlId = null; const finPos = new Map();
+  let hlId = null, hlUntil = 0; const finPos = new Map();   // hlUntil: the end of the row's flash after a jump (build 187: a redraw during it keeps it)
   function showRank(id, k, sector) {
     let place;
     if (MA[k]) { const e = maRanks().by.get(+id); if (!e || !e[k]) return false; Object.assign(F, F0, { sort: 'ma:' + k }); saveF(); place = e[k][1]; }
@@ -504,7 +504,7 @@
     if (!(isMac() && left && left.offsetParent !== null)) { try { if (window.SRLive && SRLive.close) SRLive.close(); } catch (e) { /* the page stays */ } if (window.appGo) window.appGo('screener'); }
     // from the top: a redraw puts the page back where it was (runtime.js renderDraw), and the list is then scrolled to the company
     window.scrollTo(0, 0); SRApp.renderDraw('screener');
-    setTimeout(() => { const x = document.querySelector(`#screener .sc-list [data-id="${+id}"]`); if (!x) return; x.scrollIntoView({ block: 'center' }); x.classList.add('is-hl'); setTimeout(() => { x.classList.remove('is-hl'); }, 2600); }, 200);
+    setTimeout(() => { const x = document.querySelector(`#screener .sc-list [data-id="${+id}"]`); if (!x) return; x.scrollIntoView({ block: 'center' }); hlUntil = Date.now() + 2600; x.classList.add('is-hl'); setTimeout(() => { const y = document.querySelector(`#screener .sc-list [data-id="${+id}"]`); if (y) y.classList.remove('is-hl'); }, 2600); }, 200);
     return true;
   }
   // ---- a row of the list (rebuilt 25 Nov 2026: "not visual enough, very verbose"): who it is and its price, the last three months as
@@ -738,7 +738,7 @@
       }
     }
     const list = box.appendChild(el('div', 'sc-list')), vis = L.slice(0, shown);
-    for (const r of vis) { const x = list.appendChild(rowEl(r)); if (r.id === hlId) x.classList.add('is-hl-keep'); }
+    for (const r of vis) { const x = list.appendChild(rowEl(r)); if (r.id === hlId) { x.classList.add('is-hl-keep'); if (Date.now() < hlUntil) x.classList.add('is-hl'); } }   // a redraw in the middle of the flash keeps it
     if (!L.length) list.appendChild(el('p', 'g-muted', 'No asset matches these filters.'));
     if (F.cls === '@watch') {   // the watchlist's own words: empty, or some of its assets are outside tonight's scan
       const S = starred(), have = new Set(ALL.map((r) => +r.id)), miss = wide ? S.filter((x) => !have.has(+x.id)) : [];
