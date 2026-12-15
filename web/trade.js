@@ -215,11 +215,21 @@
     return NDXA.key === key ? NDXA.px : null;
   }
   // its price now: the live quote when it streams, else the newest candle this device holds of it
+  // the account's average net position since t: at each point of its curve, the open trades' value (size, leverage counted) long
+  // minus short, over the account's value then; null with fewer than 2 points
+  function netExpo(P, t0) {
+    const T = (P.open || []).concat((P.closed || []).filter((t) => t.status === 'closed')).map((t) => ({ o: Date.parse(t.opened), c: t.closed ? Date.parse(t.closed) : Infinity, v: (t.side || 1) * (t.size || (t.amount || 0) * (t.lev || 1)) })).filter((t) => t.o > 0 && t.v);
+    const pts = (P.curve || []).filter((p) => p.length > 2 && p[0] >= t0 && p[1] > 0);
+    if (pts.length < 2) return null;
+    let s = 0; for (const p of pts) { let v = 0; for (const t of T) if (t.o <= p[0] && p[0] < t.c) v += t.v; s += v / p[1]; }
+    return s / pts.length;
+  }
   function ndxNow() {
     const q = window.SRLive && SRLive.quotes && SRLive.quotes.get(NDX); if (q && q.price > 0 && Date.now() - (q.at || 0) < 5 * 60e3) return q.price;
     const S = REFC.get(NDX), r = S && S.rows && S.rows.filter((x) => x.close > 0).slice(-1)[0]; return r ? r.close : NDXA.last || null;
   }
   window.__srNdxAnchor = NDXA;   // for the tests
+  window.__srNetExpo = netExpo;   // for the tests
   const RB = new Map(); let rbGen = 0;   // rbGen: a reset leaves the answers of the builds before it unused
   function heldTrades(M) {
     const Q = window.SRLive && SRLive.quotes, cv = (id) => { const q = Q && Q.get(id); return q && q.conv > 0 ? q.conv : 1; }, out = [];
@@ -764,7 +774,10 @@
     sec('Against a yardstick');
     const B = P.bench, lastC = (P.curve || []).filter((p) => p.length > 2).slice(-1)[0];
     if (B && lastC && B.px > 0 && B.value > 0) { const a = 100 * (lastC[1] / B.value - 1), b = 100 * (lastC[2] / B.px - 1), n0 = B.t > 0 ? ndxAnchor(B.t) : null, n1 = n0 ? ndxNow() : null, c = n0 && n1 ? 100 * (n1 / n0 - 1) : null;
-      root.appendChild(el('div', 'g-line', `Since ${when(B.t)}: the account ${pc(a)}, the S&P 500 ${pc(b)}${c != null ? `, the Nasdaq 100 ${pc(c)}` : ''}. The account keeps most of its money in cash, so on a strong day for shares it will lag, and on a weak day it will fall less.`)); }
+      // weekly review of 15 Dec 2026: never the account beside the index without its position. The average net position (longs minus
+      // shorts, leverage counted, at each half-hour point since the start, over the account's value) and the S&P 500 at that size
+      const x = netExpo(P, B.t), at = x == null ? '' : ` Its average net position: ${x < 0 ? '−' : ''}${Math.abs(Math.round(100 * x))}% of the account; the S&P 500 at that size ${pc(x * b)}.`;
+      root.appendChild(el('div', 'g-line fold-me', `Since ${when(B.t)}: the account ${pc(a)}, the S&P 500 ${pc(b)}${c != null ? `, the Nasdaq 100 ${pc(c)}` : ''}.${at || ' The account keeps most of its money in cash, so it lags strong days and falls less on weak ones.'}`)); }
     else root.appendChild(el('div', 'g-hint', 'The S&P 500 is recorded beside the account from the next half hour on; the comparison appears here.'));
     const withCost = mine.filter((c) => c.t.riskMoney > 0 && c.t.cost), costR = withCost.length ? withCost.reduce((a, c) => a + ((c.fees || 0) + (c.t.cost.spread || 0)) / c.t.riskMoney, 0) / withCost.length : null;
     root.appendChild(el('div', 'g-line', costR == null ? 'A coin flip on the same trades would lose their costs; the figure appears with the first closed trades.' : `A coin flip on the same ${withCost.length} trades (same assets, same moments, same stops and targets) would have given about ${rtxt(-costR)} per trade: it loses the costs and nothing else. The program gave ${rtxt(judge(withCost.map((c) => c.r)).mean)}.`));

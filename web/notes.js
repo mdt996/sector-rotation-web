@@ -1,2 +1,2 @@
 // What changed in this build of the screens (shown once after an update).
-window.SR_NOTES = {"build": 187, "text": "Demo: the trend core (SPY and QQQ held while their trend is up). Labs: new ideas under test and retired rules. Log: the weekly review."};
+window.SR_NOTES = {"build": 188, "text": "The demo beside the S&P 500 now shows its average net position, and what the index made at that size."};
