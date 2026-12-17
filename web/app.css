@@ -2135,3 +2135,40 @@ button.bk-tr { cursor: pointer; }
 .ch-range-x { font-size: 12.5px; line-height: 1.35; color: var(--color-fg-muted); margin-top: 1px; }
 .ch-range-x:not([hidden]) { display: block; }
 .ch-range-x .t-leg-ref { white-space: nowrap; }
+
+/* build 189: the coins' order books on Revolut X (obook.js): the asset page's Book, Markets' ranking */
+.av-book { padding: 4px 0 6px; }
+.ob-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 2px 0 6px; }
+.ob-word { font-size: 17px; font-weight: 700; color: var(--color-fg); }
+.ob-word.is-up, .ob-cap.is-up { color: var(--av-up); } .ob-word.is-down, .ob-cap.is-down { color: var(--av-down); }
+.ob-p { font-size: 12.5px; color: var(--color-fg-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ob-chart { background: var(--pro-well); border-radius: 14px; padding: 10px 10px 4px; }
+.ob-depth { display: block; width: 100%; height: 140px; }
+.ob-lab { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 10px 0 4px; font-size: 13px; font-weight: 650; }
+.ob-bid { color: var(--av-up); } .ob-ask { color: var(--av-down); text-align: right; }
+.ob-levels { display: grid; gap: 4px; }
+.ob-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-variant-numeric: tabular-nums; font-size: 14px; }
+.ob-b, .ob-a { position: relative; display: flex; justify-content: space-between; align-items: center; padding: 7px 10px; border-radius: 8px; overflow: hidden; }
+.ob-b::before, .ob-a::before { content: ''; position: absolute; top: 0; bottom: 0; width: var(--w, 0%); z-index: 0; border-radius: 8px; }
+.ob-b::before { right: 0; background: color-mix(in srgb, var(--av-up) 18%, transparent); }
+.ob-a::before { left: 0; background: color-mix(in srgb, var(--av-down) 18%, transparent); }
+.ob-b > *, .ob-a > * { position: relative; z-index: 1; }
+.ob-b b { color: var(--av-up); font-weight: 650; } .ob-a b { color: var(--av-down); font-weight: 650; }
+.ob-q { color: var(--color-fg-muted); font-size: 13px; }
+.ob-more, .ob-info { display: block; margin: 8px 0 0; font-size: 13px; }
+.ob-foot { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12.5px; color: var(--color-fg-muted); }
+.ob-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--color-fg-muted); flex: none; }
+.ob-dot.is-live { background: var(--av-up); box-shadow: 0 0 0 3px color-mix(in srgb, var(--av-up) 25%, transparent); }
+.ob-note { margin-top: 6px; font-size: 13px; line-height: 1.45; } .ob-note p { margin: 0 0 6px; }
+.ob-groups { display: flex; gap: 6px; margin: 4px 0 8px; }
+.ob-g { flex: 1; min-height: 34px; border: 1px solid var(--color-border-line); border-radius: 999px; background: none; color: var(--color-fg-muted); font: inherit; font-size: 13px; cursor: pointer; }
+.ob-g.is-on { color: var(--color-fg); border-color: var(--accent); background: var(--accent-tint); }
+.ob-cap { margin: 10px 0 2px; font-size: 13px; font-weight: 700; }
+.ob-r { display: grid; grid-template-columns: 5.2em minmax(40px, 1fr) 3.6em; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 4px 2px; font: inherit; font-size: 14px; color: var(--color-fg); background: none; border: 0; border-radius: 8px; text-align: left; cursor: pointer; }
+.ob-r b { font-weight: 700; } .ob-v { text-align: right; font-variant-numeric: tabular-nums; color: var(--color-fg-muted); }
+.ob-bar { position: relative; height: 8px; border-radius: 4px; background: var(--color-border-line); overflow: hidden; }
+.ob-bar::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: var(--w, 0%); border-radius: 4px; }
+.ob-bar.is-up::after { background: var(--av-up); } .ob-bar.is-down::after { background: var(--av-down); }
+.ob-none { margin: 2px 0 4px; font-size: 13px; } .ob-rfoot { margin: 10px 0 0; font-size: 12.5px; }
+.ob-r:focus-visible, .ob-g:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ob-even { margin: 8px 0 0; font-size: 12.5px; }

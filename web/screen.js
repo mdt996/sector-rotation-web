@@ -693,6 +693,8 @@
       for (const x of sorted(list.map(([sym, short, name]) => ({ r: bySym.get(sym) || { sym, id: SRApp.idOf(sym), name, A: null }, short })))) tile(m2, x.r, x.short, x.m);
     }
     finCard(SRApp.disclosure(extra, 'market-health', 'Financial health', 'the healthiest and least healthy companies'));
+    // build 189: the coins' order books on Revolut X, buyers or sellers heaviest within 1% (obook.js; only with the sync key)
+    if ((all0 || F.cls === 'Crypto') && window.SROBook && window.SRSync && window.SRSync.getFile) window.SROBook.rankCard(SRApp.disclosure(extra, 'market-book', 'Order books', 'coins: buyers or sellers heavier'));
     const how = extra.appendChild(howBox());
     const scan = wide ? `Scan: ${wide.scanned} assets on ${String(wide.made).slice(0, 10)}. Ideas: ${rec.worked || 0} worked, ${rec.failed || 0} failed, ${rec.open || 0} open.` : 'The wider scan is unavailable.';
     how.insertBefore(el('p', '', scan + (U && U.next > U.limit ? ` Adds up to ${U.next - U.limit} assets per night.` : '')), how.children[1]);

@@ -465,12 +465,13 @@
     // The page's parts one tap away (Matteo, 24 Nov 2026: "so that info are easier to reach"): a row of names between the chart and
     // the details, which stays on top while they scroll. Only the parts this asset has; not on the wide two-column page.
     const jump = page.insertBefore(el('nav', 'av-jump'), side); jump.setAttribute('aria-label', 'Parts of this page'); jump.hidden = true;
+    let bookBox = null, obk = null;   // a coin's order book on Revolut X (obook.js, build 189): the part Book
     // Build 181 (Matteo, 6 Dec 2026: less text, "show one line, and open the rest on a tap"): the row is now TABS: one part shown
     // at a time (Signal first), the others a tap away; the choice holds while the app runs (`avPartNow`). On the wide two-column
     // page, or with `sr.avParts` = "all" (the UI checks' pages, written before this build), every part shows as before.
     const drawJump = () => {
       if (dead) return;
-      const cand = [['Signal', verdictEl], ['Value', gauge], ['About', aboutBox], ['Analysis', taBox], ['Figures', stats]];
+      const cand = [['Signal', verdictEl], ['Book', bookBox], ['Value', gauge], ['About', aboutBox], ['Analysis', taBox], ['Figures', stats]];
       const has = (e) => e && !e.hidden && (e.classList.contains('av-off') ? e.childElementCount > 0 : e.offsetHeight > 20);
       const parts = cand.filter(([, e]) => has(e)), all = parts.length < 3 || page.classList.contains('is-wide') || lsGet('sr.avParts', '') === 'all';
       // the part chosen, or the first there is while it is not drawn yet (the signal comes with the candles, after the rest): the
@@ -714,6 +715,7 @@
     if (ch.lead) { ch.lead(frameBtn); frames.hidden = true; } syncFrameBtn();
     let liqMap = null;
     if (coinLike) liqOf(inst.symbol).then((m) => { if (dead || !m) return; liqMap = m; ch.setLiq(m); drawTA(); }).catch(() => {});
+    if (coinLike && window.SROBook && !opts.embed) { bookBox = side.insertBefore(el('section', 'av-book'), gauge); try { obk = window.SROBook.part(bookBox, inst); } catch (e) { bookBox.hidden = true; } }
     const comparePanel = ch.compareSlot;
     const compareRow = comparePanel.appendChild(el('div', 'ch-compare-row'));
     const compareInput = compareRow.appendChild(el('input', 'ch-compare-input'));
@@ -1395,7 +1397,7 @@
     want(who, [inst.id]);
     setMode(mode);
     load(true);
-    const api = { id: inst.id, timing: () => lastLoad, back: () => { if (ch.back()) return true; if (comparePanel.hidden) return false; setCompareOpen(false); return true; }, destroy() { dead = true; if (pageRO) pageRO.disconnect(); clearTimeout(compareTimer); ticks.delete(tick); want(who, []); want(compareWho, []); if (studyLive) want('fairref-' + inst.id, []); views.delete(api); ch.destroy(); } };
+    const api = { id: inst.id, timing: () => lastLoad, back: () => { if (ch.back()) return true; if (comparePanel.hidden) return false; setCompareOpen(false); return true; }, destroy() { dead = true; if (obk) obk.destroy(); if (pageRO) pageRO.disconnect(); clearTimeout(compareTimer); ticks.delete(tick); want(who, []); want(compareWho, []); if (studyLive) want('fairref-' + inst.id, []); views.delete(api); ch.destroy(); } };
     views.add(api);
     return api;
   }
@@ -1736,6 +1738,8 @@
     const pl = o.isBuy ? units * (rate * conv - open * oc) : units * (open - rate) * conv;
     return { pl: Math.round(pl * 100) / 100, rate, live: true };
   }
-  window.SRLive = { _store: { keep, cache, stats2, jumpsOf }, _macro: { MACRO, macroWords },  close, preload, positionPL, liveIdOf: idOfAny, isCoin, marketOpen: (id) => marketOf(id).open, market: marketOf, marketAsk, dayChange, _mk: MK, marketLine, agoText, onMarket: (f) => marketSeen.add(f), onTick, onBack, streamState: () => ({ ok: STREAM.ok, state: STREAM.state, lastTick: STREAM.lastTick, subs: STREAM.subs.size }), tickNow: () => runTicks(false), streaming, candleStats: () => Object.assign({}, stats), views: () => [...views], open, back, isOpen: () => !!sheet() && !sheet().hidden, quotes, search, assetView, poll, candles, kept, want, openAsset, liveOf };
+  // the part an asset page opens on (Markets' order-book ranking opens a coin on its Book)
+  const wantPart = (p) => { if (typeof p === 'string' && p) avPartNow = p; };
+  window.SRLive = { _store: { keep, cache, stats2, jumpsOf }, _macro: { MACRO, macroWords }, wantPart,  close, preload, positionPL, liveIdOf: idOfAny, isCoin, marketOpen: (id) => marketOf(id).open, market: marketOf, marketAsk, dayChange, _mk: MK, marketLine, agoText, onMarket: (f) => marketSeen.add(f), onTick, onBack, streamState: () => ({ ok: STREAM.ok, state: STREAM.state, lastTick: STREAM.lastTick, subs: STREAM.subs.size }), tickNow: () => runTicks(false), streaming, candleStats: () => Object.assign({}, stats), views: () => [...views], open, back, isOpen: () => !!sheet() && !sheet().hidden, quotes, search, assetView, poll, candles, kept, want, openAsset, liveOf };
   init();
 })();
