@@ -54,9 +54,15 @@
     return { w: 'Balanced', c: '' };
   }
 
-  // one live book from Revolut X, read by the app itself (no key)
+  // every read of Revolut X's books goes through one gate: at most one about every 1.1 s from this device (Revolut X allows one a
+  // second per address), whether the coin's page or Markets' ranking asks
+  const GAP = 1100; let gate = Promise.resolve(), lastReq = 0;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const gated = (fn) => { const run = gate.then(async () => { const w = lastReq + GAP - Date.now(); if (w > 0) await sleep(w); lastReq = Date.now(); return fn(); }); gate = run.catch(() => null); return run; };
+  // one live book from Revolut X, read by the app itself (no key); a 429 is said to the caller
   async function liveBook(s) {
-    const r = await SRApp.request('GET', URL(s), { Accept: 'application/json' });
+    const r = await gated(() => SRApp.request('GET', URL(s), { Accept: 'application/json' }));
+    if (r.status === 429) { const e = new Error('Revolut X: too many requests'); e.code = 429; throw e; }
     if (r.status !== 200) return null;
     let j; try { j = JSON.parse(r.body); } catch (e) { return null; }
     const rows = (a) => (Array.isArray(a) ? a : []).map((x) => [+x.price, +x.quantity]).filter(([p, q]) => p > 0 && q > 0);
@@ -163,39 +169,102 @@
     return { box, destroy: stop };
   }
 
-  // ---- Markets: the ranking per group ----
+  // ---- Markets: the ranking per group, live where the app can read Revolut X itself (Matteo, 17 Dec 2026, 23:04: "Yes" to the
+  // ranking itself live on Android). While the card is on screen (Markets, its door open, no coin's page over it, the app in front)
+  // the phone reads one coin's book about every 1.1 s: the coins on the lists first (each again about every 10 to 20 s), the
+  // rest of the group in turn. A coin read in the last 2 minutes is ranked by those reads (their mean: one snapshot is mostly a
+  // market maker's ladder moving); the others keep the VM's 30-minute figure. Thin books stay out. A 429 pauses it 30 s. ----
+  const LIVE_WIN = 2 * 60e3, SHOWN_BONUS = 20e3;
+  const LV = { reads: {}, at: {}, card: null, timer: null, busy: false, wait: 0, shown: new Set(), paintAt: 0, asked: [] };
+  const sheetOpen = () => !!document.querySelector('.sheet:not([hidden]) .av, .sheet:not([hidden]) .av-book');
+  const cardOn = () => { const c = LV.card; return !!(c && c.isConnected && c.getClientRects().length && !c.closest('[hidden]') && !document.hidden && !sheetOpen()); };
+  function liveOf(s, now) {
+    const rs = (LV.reads[s] || []).filter((x) => now - x.t <= LIVE_WIN);
+    if (!rs.length) return null;
+    return { p: rs.reduce((a, x) => a + x.i, 0) / rs.length, thin: rs[rs.length - 1].thin, n: rs.length, t: rs[rs.length - 1].t };
+  }
+  // the coin to read next: never read first, then the oldest read, the coins on the lists counted 20 s older
+  function nextCoin(now) {
+    const j = st.j; if (!j) return null; let best = null, bs = -1;
+    for (const [s, c] of Object.entries(j.coins)) {
+      if (!c || c.g !== st.group) continue;
+      const age = LV.at[s] ? now - LV.at[s] : 1e12, sc = age + (LV.shown.has(s) ? SHOWN_BONUS : 0);
+      if (sc > bs) { bs = sc; best = s; }
+    }
+    return best;
+  }
+  async function rankTick() {
+    if (!LV.card || !LV.card.isConnected) { clearInterval(LV.timer); LV.timer = null; return; }
+    if (LV.busy || !canLive() || !cardOn() || Date.now() < LV.wait || !st.j) return;
+    const s = nextCoin(Date.now()); if (!s) return;
+    LV.busy = true; LV.at[s] = Date.now();
+    try {
+      const b = await liveBook(s);
+      if (b) {
+        const m = measure(b), rs = LV.reads[s] || (LV.reads[s] = []);
+        rs.push({ t: Date.now(), i: m.i, thin: m.B + m.A < 10000 || m.sp > 0.01 });
+        while (rs.length && Date.now() - rs[0].t > LIVE_WIN) rs.shift();
+        LV.asked.push(Date.now()); while (LV.asked.length && Date.now() - LV.asked[0] > 60e3) LV.asked.shift();
+      }
+    } catch (e) { if (e && e.code === 429) LV.wait = Date.now() + 30e3; }
+    finally { LV.busy = false; }
+    if (LV.card && LV.card.isConnected && Date.now() - LV.paintAt >= 2000 && LV.card.__lists) LV.card.__lists();
+  }
+
   function rankCard(box) {
     box.classList.add('ob-rank');
-    const paint = () => {
-      const j = st.j; box.querySelectorAll('.ob-rank-in').forEach((x) => x.remove());
-      const inn = box.appendChild(el('div', 'ob-rank-in'));
-      if (!j) { inn.appendChild(el('p', 'g-muted', window.SRSync && window.SRSync.getFile ? 'Reading the order books…' : 'Only on a device with your GitHub sync key.')); return; }
-      const tabs = inn.appendChild(el('div', 'ob-groups')); tabs.setAttribute('role', 'tablist');
-      for (const [g, lab] of [['large', 'Large'], ['mid', 'Mid'], ['small', 'Small']]) {
-        const b = tabs.appendChild(el('button', 'ob-g' + (g === st.group ? ' is-on' : ''), `${lab} (${(j.rank[g] || []).length})`)); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(g === st.group));
-        b.addEventListener('click', () => { st.group = g; try { localStorage.setItem('sr.obGroup', g); } catch (e) { /* not kept */ } paint(); });
-      }
-      const list = (j.rank[st.group] || []).map((s) => [s, j.coins[s]]).filter(([, c]) => c && c.p != null);
-      const up = list.filter(([, c]) => c.p >= SOME).slice(0, 5), dn = list.filter(([, c]) => c.p <= -SOME).reverse().slice(0, 5), even = list.filter(([, c]) => Math.abs(c.p) < SOME).length;
+    let lists = null;
+    const rowsOf = (j, now) => {   // [sym, coin, pressure, live?] for the group
+      const out = [], seen = new Set();
+      for (const s of j.rank[st.group] || []) { seen.add(s); const c = j.coins[s]; if (!c) continue; const L = liveOf(s, now); if (L && L.thin) continue; const p = L ? L.p : c.p; if (p != null) out.push([s, c, p, !!L]); }
+      for (const [s, c] of Object.entries(j.coins)) { if (seen.has(s) || !c || c.g !== st.group) continue; const L = liveOf(s, now); if (L && !L.thin) out.push([s, c, L.p, true]); }
+      return out;
+    };
+    const paintLists = () => {
+      const j = st.j; if (!j || !lists) return;
+      const now = Date.now(); LV.paintAt = now;
+      const list = rowsOf(j, now).sort((a, b) => b[2] - a[2]);
+      const up = list.filter((x) => x[2] >= SOME).slice(0, 5), dn = list.filter((x) => x[2] <= -SOME).reverse().slice(0, 5), even = list.filter((x) => Math.abs(x[2]) < SOME).length;
+      LV.shown = new Set([...up, ...dn].map((x) => x[0]));
+      lists.replaceChildren();
       for (const [cap, rows, cls] of [[tested() ? 'Leans up' : 'More buyers', up, 'is-up'], [tested() ? 'Leans down' : 'More sellers', dn, 'is-down']]) {
-        inn.appendChild(el('div', 'ob-cap ' + cls, cap));
-        if (!rows.length) { inn.appendChild(el('p', 'g-muted ob-none', 'None now.')); continue; }
-        for (const [s, c] of rows) {
-          const r = inn.appendChild(el('button', 'ob-r')); r.type = 'button'; r.dataset.sym = s;
-          const bar = el('span', 'ob-bar ' + cls); bar.style.setProperty('--w', Math.min(100, Math.abs(c.p) * 100).toFixed(0) + '%');
-          r.append(el('b', '', s), bar, el('span', 'ob-v', sgn(c.p)));
-          r.setAttribute('aria-label', `${s}: pressure ${sgn(c.p)} over 30 minutes`);
+        lists.appendChild(el('div', 'ob-cap ' + cls, cap));
+        if (!rows.length) { lists.appendChild(el('p', 'g-muted ob-none', 'None now.')); continue; }
+        for (const [s, c, p, live] of rows) {
+          const r = lists.appendChild(el('button', 'ob-r' + (live ? ' is-live' : ''))); r.type = 'button'; r.dataset.sym = s;
+          const bar = el('span', 'ob-bar ' + cls); bar.style.setProperty('--w', Math.min(100, Math.abs(p) * 100).toFixed(0) + '%');
+          r.append(el('b', '', s), bar, el('span', 'ob-v', sgn(p)));
+          r.setAttribute('aria-label', `${s}: pressure ${sgn(p)} ` + (live ? 'over the last 2 minutes, live' : 'over 30 minutes'));
           r.addEventListener('click', () => { if (window.SRLive && SRLive.openAsset && c.eid) { if (SRLive.wantPart) SRLive.wantPart('Book'); SRLive.openAsset({ id: c.eid, symbol: c.eto || s, name: '', exchange: '', type: 'Crypto' }); } });
         }
       }
-      const T = j.test || {}, h1 = (T.horizons || {})['1h'] || {};
-      if (even) inn.appendChild(el('p', 'g-muted ob-even', `${even} balanced (within ±${SOME})`));
-      const f = inn.appendChild(el('p', 'g-muted ob-rfoot', `Revolut X · ${agoText(j.made)} · test: ${T.verdict || '—'}` + (h1.n != null ? ` (${h1.n}/300)` : '')));
-      f.title = 'Pressure: dollars waiting to buy against to sell within 1% of the price, over 30 minutes. Thin books left out.';
+      const T = j.test || {}, h1 = (T.horizons || {})['1h'] || {}, nLive = list.filter((x) => x[3]).length, on = canLive() && nLive > 0;
+      if (even) lists.appendChild(el('p', 'g-muted ob-even', `${even} balanced (within ±${SOME})`));
+      const f = lists.appendChild(el('p', 'g-muted ob-rfoot'));
+      if (on) f.append(el('span', 'ob-dot is-live', ''));
+      f.append((on ? `Live · ${nLive} of ${list.length} read in 2 min` : `Revolut X · ${agoText(j.made)}`) + ` · test: ${T.verdict || '—'}` + (h1.n != null ? ` (${h1.n}/300)` : ''));
+      f.title = 'Pressure: dollars waiting to buy against to sell within 1% of the price; live coins over the last 2 minutes, the others over 30 minutes (the VM). Thin books left out.';
+      box.dataset.live = on ? '1' : '0';
     };
+    const paint = () => {
+      const j = st.j; box.querySelectorAll('.ob-rank-in').forEach((x) => x.remove());
+      const inn = box.appendChild(el('div', 'ob-rank-in')); lists = null;
+      if (!j) { inn.appendChild(el('p', 'g-muted', window.SRSync && window.SRSync.getFile ? 'Reading the order books…' : 'Only on a device with your GitHub sync key.')); return; }
+      const tabs = inn.appendChild(el('div', 'ob-groups')); tabs.setAttribute('role', 'tablist');
+      for (const [g, lab] of [['large', 'Large'], ['mid', 'Mid'], ['small', 'Small']]) {
+        const n = Object.values(j.coins).filter((c) => c && c.g === g).length;
+        const b = tabs.appendChild(el('button', 'ob-g' + (g === st.group ? ' is-on' : ''), `${lab} (${canLive() ? n : (j.rank[g] || []).length})`)); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(g === st.group));
+        b.addEventListener('click', () => { st.group = g; try { localStorage.setItem('sr.obGroup', g); } catch (e) { /* not kept */ } paint(); });
+      }
+      lists = inn.appendChild(el('div', 'ob-lists'));
+      paintLists();
+    };
+    box.__lists = paintLists;
+    LV.card = box;
+    if (canLive() && !LV.timer) LV.timer = setInterval(rankTick, GAP);
     paint(); load().then(() => { if (box.isConnected) paint(); });
     return box;
   }
 
-  window.SROBook = { load, part, rankCard, symOf, measure, words, _st: st };
+  window.SROBook = { load, part, rankCard, symOf, measure, words, _st: st, _lv: LV };
 })();

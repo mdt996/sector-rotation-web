@@ -2172,3 +2172,4 @@ button.bk-tr { cursor: pointer; }
 .ob-none { margin: 2px 0 4px; font-size: 13px; } .ob-rfoot { margin: 10px 0 0; font-size: 12.5px; }
 .ob-r:focus-visible, .ob-g:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .ob-even { margin: 8px 0 0; font-size: 12.5px; }
+.ob-rfoot .ob-dot { display: inline-block; vertical-align: 1px; margin-right: 6px; }
