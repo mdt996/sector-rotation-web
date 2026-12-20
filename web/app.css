@@ -1242,7 +1242,7 @@ button.ab-ma-r:hover { background: var(--color-bg); } .ab-ma-r:focus-visible { o
   .sr-phases { display: grid; grid-template-columns: repeat(2, auto); gap: 2px var(--cds-gap-md); justify-content: start; font-size: var(--cds-font-size-body); font-variant-numeric: tabular-nums; }
   .sr .sr-phases b { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-heading); margin-right: .3em; }
 
-  .sr-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); display: grid; gap: var(--cds-gap-md); min-width: 0; container-type: inline-size; }
+  .sr-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--cds-gap-md); min-width: 0; container-type: inline-size; }
   .sr-card-head { display: flex; flex-wrap: wrap; gap: var(--cds-gap-sm) var(--cds-gap-lg); align-items: flex-end; justify-content: space-between; }
   .sr-card-head > div:first-child { display: grid; gap: var(--cds-gap-xs); min-width: 0; flex: 1 1 18rem; }
   .sr-h2 { margin: 0; font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); }
@@ -2173,3 +2173,14 @@ button.bk-tr { cursor: pointer; }
 .ob-r:focus-visible, .ob-g:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .ob-even { margin: 8px 0 0; font-size: 12.5px; }
 .ob-rfoot .ob-dot { display: inline-block; vertical-align: 1px; margin-right: 6px; }
+
+/* build 191: Markets > Sectors on a phone (Matteo, 20 Dec 2026: "The sectors part is not well framed in the phone"). The cause was the
+   folded footnote (one line, nowrap): a card's single grid column grew to its whole length (1,465 px), and the page slid sideways.
+   Cards now have a column that can shrink (template.html .sr-card: minmax(0, 1fr)); here, a little air between the words and the meter. */
+.rot-phase { gap: 8px; }
+.rot-meter { margin-top: 4px; }
+.rot-phase-sub { overflow-wrap: anywhere; }
+.rot-you { white-space: nowrap; }
+.rot-sub.has-money::after { content: none; }
+.rot-you::after { content: '\00a0●'; color: #2962ff; }   /* the dot stays with the amount (it wrapped alone at 360 px) */
+@media (max-width: 380px) { .rot-spark { width: 54px; } .rot-row { gap: 8px; } }

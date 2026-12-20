@@ -96,7 +96,8 @@
       const t = mid.appendChild(el('span', 'rot-title'));
       t.appendChild(el('b', '', NAME[s] || s)); t.appendChild(el('span', 'rot-sym', s));
       if (badge) t.appendChild(el('span', 'rot-badge rot-b-' + badge[1], badge[0]));
-      const sub = mid.appendChild(el('span', 'rot-sub', `12-month ${pct(now.score[s])}` + (ex[s] ? ` · you: ${eur(ex[s])}` : '')));
+      const sub = mid.appendChild(el('span', 'rot-sub', `12-month ${pct(now.score[s])}`));
+      if (ex[s]) sub.append(' · ', el('span', 'rot-you', `you: ${eur(ex[s])}`));   // kept on one line: "you:" and its amount never part
       if (ex[s]) sub.classList.add('has-money');
       // rank over the last 12 weeks (1 at the top)
       const last = w.slice(-12).map((x) => x.rank[s] || null);
@@ -106,7 +107,9 @@
       path.setAttribute('d', last.map((k, i) => (k == null ? '' : (i ? 'L' : 'M') + X(i).toFixed(1) + ',' + Y(k).toFixed(1))).join(''));
       path.setAttribute('class', 'rot-spark-line ' + (move > 0 ? 'up' : move < 0 ? 'down' : '')); sv.appendChild(path);
       row.appendChild(sv);
-      row.appendChild(el('span', 'rot-move ' + (move > 0 ? 'up' : move < 0 ? 'down' : ''), move > 0 ? `↑${move}` : move < 0 ? `↓${-move}` : '·'));
+      // the change of rank over 4 weeks; nothing written when it is the same (a lone dot read as a stray mark on the phone, 20 Dec 2026)
+      const mv = row.appendChild(el('span', 'rot-move ' + (move > 0 ? 'up' : move < 0 ? 'down' : ''), move > 0 ? `↑${move}` : move < 0 ? `↓${-move}` : ''));
+      mv.setAttribute('aria-label', move > 0 ? `up ${move} places in 4 weeks` : move < 0 ? `down ${-move} places in 4 weeks` : 'same place as 4 weeks ago');
     }
     box.appendChild(el('p', 'rot-foot', 'Context, not a signal. Ranked by 12-month return (leaving out the last month); arrows and lines show the rank over recent weeks. In the tests this ranking did not predict returns; the one flag that held, for sector funds, is OVERHEATED (weekly RSI above 70). Tap a sector for its chart.'));
   });
