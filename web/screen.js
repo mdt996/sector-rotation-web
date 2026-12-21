@@ -363,7 +363,14 @@
     return b;
   }
   const watchOrder = () => { const ix = new Map(starred().map((x, i) => [+x.id, i])); const at = (r) => (ix.has(+r.id) ? ix.get(+r.id) : 1e9); return (a, b) => at(a) - at(b); };
+  // Build 192: a price that moved tenfold (or to a tenth) is a change of unit, a share split or a spin-off, not a move of the market
+  // (21 Dec 2026: SCGL.L +9,900% "today" when its price turned from pounds to pence; Corteva -87% under its average after its spin-off);
+  // and a money-market fund's RSI is always near 100. Neither says anything in a ranking by price: left out there, kept everywhere else.
+  const odd = (r) => r.cls !== 'Crypto' && [r.chg, r.c5, r.c20, r.c60, r.m50, r.m200].some((v) => v != null && (v > 9 || v < -0.9));
+  const still = (r) => r.cls === 'ETF' && r.px > 0 && r.target != null && r.stop != null && (r.target - r.stop) / 4 / r.px < 0.0015;
+  const outOfRank = (sort, r) => (/^(ma:|div:|rsi|day|c5$|c20$|m3|rr$)/.test(sort || '') && odd(r)) || (/^(rsi|div:)/.test(sort || '') && still(r));
   function pass(r) {
+    if (F.size === 'liq' && outOfRank(F.sort, r)) return false;
     if (F.cls === '@watch' ? !isStar(r.id) : F.cls === '@mine' ? !r.mine : F.cls && r.cls !== F.cls) return false;
     if (F.sec && !(r.cls === 'Stocks' && r.sec === F.sec)) return false;
     if (F.size === 'liq' ? !liquid(r) : F.size && !inB(r.cap, SIZE[F.size])) return false;
@@ -812,7 +819,7 @@
     ['One month', [['c20', 'Best month', (r) => pct(r.c20)]]],
   ];
   function topOf(sort, n) {
-    const A = all().filter(liquid), fm = /^fin:(\w+)(:lo)?$/.exec(sort), mm = /^ma:(m50|m200)(:lo)?$/.exec(sort), dm = /^div:(dvb|dve)$/.exec(sort);
+    const A = all().filter((r) => liquid(r) && !outOfRank(sort, r)), fm = /^fin:(\w+)(:lo)?$/.exec(sort), mm = /^ma:(m50|m200)(:lo)?$/.exec(sort), dm = /^div:(dvb|dve)$/.exec(sort);
     let L;
     if (fm) { const i = finIx(fm[1]), P = finRanks(); if (i < 0 || !P) return []; L = A.filter((r) => { const pl = P.by.get(r.id); return pl && pl[i]; }).sort(finOrder({ i, lo: !!fm[2] })); }
     else if (dm) L = A.filter((r) => r[dm[1]]).sort(dvCmp(dm[1]));
@@ -840,7 +847,7 @@
           let v = ''; try { v = say(r); } catch (e) { v = ''; } const vv = b.appendChild(el('b', 'rk-v', v)); if (/^[+−-]/.test(v)) vv.classList.add(/^\+/.test(v) ? 'up' : 'down'); });
       }
     }
-    box.appendChild(el('p', 'g-hint', 'Shares under $2 billion are left out of these lists. A ranking is a reading of figures, not advice.'));
+    box.appendChild(el('p', 'g-hint', 'Left out: shares under $2 billion, prices that jumped tenfold (a split, a spin-off or a change of unit) and, for RSI, money-market funds. A ranking is a reading of figures, not advice.'));
     return true;
   });
   // Every grid of tiles in the order of the day's change, the reddest first and the greenest last, sorted again at every redraw

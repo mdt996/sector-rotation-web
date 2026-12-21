@@ -211,6 +211,15 @@
     if (LV.card && LV.card.isConnected && Date.now() - LV.paintAt >= 2000 && LV.card.__lists) LV.card.__lists();
   }
 
+  // Build 192: the VM's test in plain words: the shortest period that has an answer, else how far the count is
+  function testLine(T) {
+    const H = T.horizons || {}, W = { '15m': '15 minutes', '1h': '1 hour', '4h': '4 hours', '1d': '1 day' }, ks = ['15m', '1h', '4h', '1d'].filter((k) => H[k]);
+    const k = ks.find((x) => H[x].verdict === 'holding') || ks.find((x) => H[x].verdict === 'losing' || H[x].verdict === 'luck');
+    if (!k) return ks.length ? `Followed as a signal: too early to say (${H[ks[0]].n} of 300)` : '';
+    const h = H[k], net = `${h.net < 0 ? '−' : '+'}${Math.abs(100 * h.net).toFixed(2)}%`;
+    return `Followed for ${W[k]}: ${net} a trade after costs, ${{ holding: 'holding up', losing: 'losing', luck: 'could be luck' }[h.verdict]}`;
+  }
+
   function rankCard(box) {
     box.classList.add('ob-rank');
     let lists = null;
@@ -238,11 +247,11 @@
           r.addEventListener('click', () => { if (window.SRLive && SRLive.openAsset && c.eid) { if (SRLive.wantPart) SRLive.wantPart('Book'); SRLive.openAsset({ id: c.eid, symbol: c.eto || s, name: '', exchange: '', type: 'Crypto' }); } });
         }
       }
-      const T = j.test || {}, h1 = (T.horizons || {})['1h'] || {}, nLive = list.filter((x) => x[3]).length, on = canLive() && nLive > 0;
+      const T = j.test || {}, nLive = list.filter((x) => x[3]).length, on = canLive() && nLive > 0;
       if (even) lists.appendChild(el('p', 'g-muted ob-even', `${even} balanced (within ±${SOME})`));
       const f = lists.appendChild(el('p', 'g-muted ob-rfoot'));
       if (on) f.append(el('span', 'ob-dot is-live', ''));
-      f.append((on ? `Live · ${nLive} of ${list.length} read in 2 min` : `Revolut X · ${agoText(j.made)}`) + ` · test: ${T.verdict || '—'}` + (h1.n != null ? ` (${h1.n}/300)` : ''));
+      f.append((on ? `Live · ${nLive} of ${list.length} read in 2 min` : `Revolut X · ${agoText(j.made)}`) + ''); { const w = testLine(T); if (w) lists.appendChild(el('p', 'g-muted ob-rtest', w)); }
       f.title = 'Pressure: dollars waiting to buy against to sell within 1% of the price; live coins over the last 2 minutes, the others over 30 minutes (the VM). Thin books left out.';
       box.dataset.live = on ? '1' : '0';
     };

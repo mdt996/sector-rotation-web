@@ -2184,3 +2184,11 @@ button.bk-tr { cursor: pointer; }
 .rot-sub.has-money::after { content: none; }
 .rot-you::after { content: '\00a0●'; color: #2962ff; }   /* the dot stays with the amount (it wrapped alone at 360 px) */
 @media (max-width: 380px) { .rot-spark { width: 54px; } .rot-row { gap: 8px; } }
+
+/* build 192: every fold has the same arrow (Progress, Log and the screener's help still had the browser's triangle) */
+.t-rev > summary, .sc-how > summary { list-style: none; display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.t-rev > summary::-webkit-details-marker, .sc-how > summary::-webkit-details-marker { display: none; }
+.t-rev > summary::after, .sc-how > summary::after { content: ''; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); margin-left: auto; margin-right: 4px; flex: none; color: var(--color-fg-muted); }
+.t-rev[open] > summary::after, .sc-how[open] > summary::after { transform: rotate(-135deg); }
+.t-rev { padding: 2px 12px; } .t-rev[open] { padding-bottom: 10px; }
+#dash-root .ob-rtest, .ob-rtest { margin: 2px 0 0; font-size: 12px; }

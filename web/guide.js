@@ -497,7 +497,7 @@
         body.appendChild(el('div', 'g-hint g-live', `Live from eToro · ${hhmm(L.at, true)}${L.err ? ' (the last reading failed; trying again)' : ''}${wait.length ? ` · ${wait.length} order${wait.length === 1 ? '' : 's'} waiting for the market` : ''}`));
       } else {
         const A = P.account || {}, on = rec.filter((t) => t.status === 'open');
-        body.appendChild(el('div', 'g-line', `${usd(A.equity || 0)} of virtual money. ${on.length} open, ${rec.length - on.length} waiting for the market.`));
+        body.appendChild(el('div', 'g-line', `${usd(A.value || A.equity || 0)} of virtual money. ${on.length} open, ${rec.length - on.length} waiting for the market.`));
         for (const t of rec.slice(0, 3)) row(t, t, `${t.side > 0 ? 'Bought' : 'Sold short'}${t.status === 'open' ? ` at ${px(t.entry)}` : ', waiting for the open'} · stop ${px(t.stop)} · target ${px(t.target)}`, usd(t.size));
         body.appendChild(el('div', 'g-hint g-warn', `Not live (${L.err === 'no keys' ? 'no eToro keys on this device' : L.err ? `eToro answered ${L.err}` : 'waiting for eToro'}): the VM's record of ${hhmm(P.made)}.`));
       }
@@ -508,7 +508,8 @@
       }
       // the review's own alarms, and what it asks of Matteo, as one line each; its long report is under Trading, Log
       { const V = window.SRScreen.review(), e = V && V.entries && V.entries[V.entries.length - 1];
-        if (e) { for (const x of (e.health || []).filter((y) => /^ALERT/.test(y)).slice(0, 2)) body.appendChild(el('div', 'g-line g-warn', x));
+        if (e) { const fresh = Date.now() - Date.parse(e.date + 'T00:00:00Z') < 2 * 864e5;   // build 192: an alarm is dated and leaves Today after its next day (it stays in the Log)
+          if (fresh) for (const x of (e.health || []).filter((y) => /^ALERT/.test(y)).slice(0, 2)) body.appendChild(el('div', 'g-line g-warn', `Review of ${new Date(e.date + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}: ${x.replace(/^ALERT:?\s*/, '')}`));
           const asks = (e.next || []).filter((y) => /^Matteo\b/.test(y)).length;
           if (asks) { const a = body.appendChild(el('button', 'g-link g-ask', `The review of ${e.date} asks you ${asks} thing${asks === 1 ? '' : 's'}`)); a.type = 'button'; a.addEventListener('click', () => go('log')); } } }
 

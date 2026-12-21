@@ -327,7 +327,7 @@
     if (LB.failed && LB.sum) R.warn.appendChild(el('div', 'g-warn', 'Could not read a new lab report. Showing the last one.'));
     const H = (LB.live && LB.live.health) || null, hs = LB.sum && LB.sum.health;
     const et = H ? H.etoro : hs && hs.etoro && hs.etoro.state, rx = H ? H.revx : hs && hs.revx && hs.revx.state;
-    if (!slow && ((et && et !== 'streaming') || (rx && rx !== 'live'))) R.warn.appendChild(el('div', 'g-hint', `Prices on the VM: eToro ${et || '?'}, Revolut X ${rx || '?'}.`));
+    if (!slow && ((et && et !== 'streaming') || (rx && rx !== 'live'))) R.warn.appendChild(el('div', 'g-hint', `Prices on the VM: eToro ${et || '?'}, Revolut X ${rx === 'no answer' ? 'pausing a moment' : rx || '?'}.`));
   }
   // the phone design: the list opens on one picture, how far the portfolio nearest to proof has come (its trades so far of the
   // number the VM asks for; the verdict stays the VM's own word)
@@ -339,7 +339,8 @@
     const TL = (k) => (window.SRI18n ? window.SRI18n.t(k) : k), NS = 'http://www.w3.org/2000/svg', C = 2 * Math.PI * 18;
     const ring = R.hero.appendChild(el('span', 't-labring')), svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 44 44'); svg.setAttribute('aria-hidden', 'true');
     for (const [cls, dash] of [['t-labring-t', ''], ['t-labring-v', `${(C * best.f).toFixed(1)} ${C.toFixed(1)}`]]) { const c = document.createElementNS(NS, 'circle'); c.setAttribute('cx', 22); c.setAttribute('cy', 22); c.setAttribute('r', 18); c.setAttribute('class', cls); if (dash) { c.setAttribute('stroke-dasharray', dash); c.setAttribute('transform', 'rotate(-90 22 22)'); } svg.appendChild(c); }
-    ring.appendChild(svg); const mid = ring.appendChild(el('span', 't-labring-m')); mid.appendChild(el('b', '', Math.round(best.f * 100) + '%')); mid.appendChild(el('small', '', TL('toProof')));
+    ring.appendChild(svg); const mid = ring.appendChild(el('span', 't-labring-m')); // build 192: with all its trades in, "100% Proof" stood beside "Not proven". The ring counts trades, so it says trades
+    const full = best.P.n >= best.need; mid.appendChild(el('b', '', full ? '✓' : Math.round(best.f * 100) + '%')); mid.appendChild(el('small', '', full ? 'trades in' : TL('toProof')));
     const w = R.hero.appendChild(el('span', 't-labhero-w')); w.appendChild(el('b', '', shown(best.L))); w.appendChild(el('span', 'g-muted', `${best.P.n.toLocaleString('en-US')} / ${best.need.toLocaleString('en-US')}`));
     { const v = w.appendChild(el('span', 't-labhero-word', VERDICT[best.P.verdict] || VERDICT.holding)); v.dataset.verdict = best.P.verdict; }   // not .t-labword: that class is each tile's own word
     R.hero.setAttribute('role', 'img'); R.hero.setAttribute('aria-label', `${shown(best.L)}: ${best.P.n} of ${best.need} trades towards proof`);

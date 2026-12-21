@@ -1,2 +1,2 @@
 // What changed in this build of the screens (shown once after an update).
-window.SR_NOTES = {"build": 191, "text": "Markets > Sectors fits the phone's screen again (it slid sideways)."};
+window.SR_NOTES = {"build": 192, "text": "Rankings leave out false jumps (splits, unit changes). Demo shows the VM's record when eToro is silent. Clearer order-book test."};

@@ -62,7 +62,7 @@
     }
     const rnd = R.random;
     if (rnd) box.appendChild(el('div', 'g-hint', `Yardstick: 3 sectors drawn at random each month, before costs and tax, kept more than holding in ${Math.round(100 * rnd.beat_spy)}% of ${rnd.n} draws.`));
-    box.appendChild(el('div', 'x-legal', `Past results, not a forecast, not advice. Daily prices with dividends; US funds stand in for the UCITS funds you can buy; today's ${(100 * B.tax).toFixed(1)}% applied to every year; T-bills when out of the market; ${(100 * B.costs.fee).toFixed(2)}% a trade (at least ${cs('EUR')}${B.costs.min}) and half a spread.`));
+    box.appendChild(el('div', 'x-legal fold-me', `Past results, not a forecast, not advice. Daily prices with dividends; US funds stand in for the UCITS funds you can buy; today's ${(100 * B.tax).toFixed(1)}% applied to every year; T-bills when out of the market; ${(100 * B.costs.fee).toFixed(2)}% a trade (at least ${cs('EUR')}${B.costs.min}) and half a spread.`));
   }
   if (window.dash) dash.draw('beatspy', draw);
   window.SRBeat = { draw, ui };

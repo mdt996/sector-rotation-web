@@ -123,10 +123,16 @@
       const how = t && t.how ? t.how : tp > 0 && (side > 0 ? x >= tp * 0.9995 : x <= tp * 1.0005) ? 'target' : sl > 0 && (side > 0 ? x <= sl * 1.0005 : x >= sl * 0.9995) ? 'stop' : 'closed before either';
       out.closed.push({ h, t, id: h.instrumentId, sym: symOf(h.instrumentId, t), cls: clsOf(h.instrumentId, t), arm: t ? t.arm : 'hand', side, lev: +h.leverage || 1, entry: +h.openRate, exit: x, net, fees: +h.fees || 0, r: t && t.riskMoney > 0 ? net / t.riskMoney : null, how, opened: Date.parse(h.openTimestamp), at: Date.parse(h.closeTimestamp), amount: +h.investment || +h.initialInvestment || (+h.units > 0 && +h.openRate > 0 ? +h.units * +h.openRate / (+h.leverage || 1) : 0) });   // eToro's history has investment and units
     }
+    // Build 192: eToro not read (no key, no answer): the VM's record has every closed trade, so nothing says "0 closed" when 200 are
+    if (!D && !(L.hist || []).length) for (const t of recClosed) {
+      if (t.net == null || !t.closed) continue;
+      out.closed.push({ h: { positionId: t.positionId }, t, id: t.id, sym: symOf(t.id, t), cls: clsOf(t.id, t), arm: t.arm, side: t.side, lev: +t.lev || 1, entry: +t.entry, exit: +t.exit, net: +t.net || 0, fees: +t.fees || 0, r: t.r != null ? t.r : null, how: t.how || 'closed before either', opened: Date.parse(t.opened), at: Date.parse(t.closed), amount: +t.amount || 0 });
+    }
+    out.recOpen = D ? null : rec.filter((t) => t.status === 'open'); out.recWait = D ? 0 : rec.length - out.recOpen.length;
     out.closed.sort((a, b) => b.at - a.at);
     const pos = out.positions, cl = out.closed, sum = (a, f) => a.reduce((x, y) => x + f(y), 0);
-    out.cash = D ? +D.credit || 0 : P.account ? P.account.cash : 0; out.frozen = sum(out.waiting, (w) => w.frozen); out.margin = sum(pos, (p) => p.amount); out.run = D ? sum(pos, (p) => p.pl) : 0;   // each position from the live price (eToro's own figure when there is none)
-    out.value = D ? out.cash + out.margin + out.run : P.account ? +P.account.equity : 0;
+    out.cash = D ? +D.credit || 0 : P.account ? P.account.cash : 0; out.frozen = sum(out.waiting, (w) => w.frozen); out.margin = sum(pos, (p) => p.amount); out.run = D ? sum(pos, (p) => p.pl) : P.account && P.account.value > 0 ? P.account.value - P.account.equity : 0;   // each position from the live price (eToro's own figure when there is none)
+    out.value = D ? out.cash + out.margin + out.run : P.account ? +(P.account.value || P.account.equity) : 0;   // the record's equity is cash and money invested; its value counts the open result too
     out.long = sum(pos.filter((p) => p.side > 0), (p) => p.expo); out.short = sum(pos.filter((p) => p.side < 0), (p) => p.expo); out.gross = out.long + out.short; out.net = out.long - out.short;
     out.riskOpen = sum(pos, (p) => p.risk); out.feesOpen = sum(pos, (p) => p.fees); out.dayOpen = pos.some((p) => p.day != null) ? sum(pos, (p) => p.day || 0) : null;
     // exposure: net (long minus short), in dollars, by sector, by country and by currency
@@ -458,12 +464,12 @@
     if (f.day != null) { sub.appendChild(el('span', 't-sep', '·')); sub.appendChild(el('b', sign(f.day), `${usd2(f.day)} (${pc(100 * f.day / f.dayBase)})`)); sub.appendChild(document.createTextNode(' today')); }
     chart(Bc, M); liveFollow(Bc, M); root = Z;
     head(root, 'Result'); let g = root.appendChild(el('div', 'g-stats'));
-    tile(g, 'Open positions', usd2(M.run), `${M.positions.length} open, ${M.waiting.length} waiting`, sign(M.run));
+    tile(g, 'Open positions', usd2(M.run), `${M.live ? M.positions.length : M.recOpen.length} open, ${M.live ? M.waiting.length : M.recWait} waiting`, sign(M.run));
     tile(g, 'Closed trades', usd2(st.realized), st.n ? `${st.n} closed since the start` : 'none closed yet', sign(st.realized));
     tile(g, 'This week', f.week != null ? usd2(f.week) : '–', f.week != null ? 'change in value over 7 days' : 'needs a week of readings', f.week != null ? sign(f.week) : '');
     tile(g, 'Costs paid', usd(st.fees), 'fees booked by eToro');
     // risk, exposure and the trade statistics: one fold (the audit of 24 Nov 2026: 15 tiles under the chart)
-    for (const [k, v] of Object.entries(M.P.paused || {})) root.appendChild(el('div', 'g-line g-warn', `Paused by the program: ${ARM[k] || k} since ${v.since} (${v.why}).`));
+    for (const [k, v] of Object.entries(M.P.paused || {})) root.appendChild(el('div', 'g-line g-warn', `Paused by the program: ${ARM[k] || k} since ${dayKey(v.since + 'T12:00:00Z')} (${String(v.why || '').replace(/-(?=\d)/g, '−')}).`));
     // build 187: the trend core in one line, each fund in or out; the two averages and the date of the last turn behind a tap
     { const C = M.P.core || {}, fs = [3000, 3006].map((id) => C[id]).filter((x) => x && x.s); if (fs.length) { const d = SRApp.disclosure(root, 'demo-core', `Trend core: ${fs.map((x) => `${x.s} ${x.up ? 'in' : 'out'}`).join(' · ')}`); d.classList.add('t-core');
       for (const x of fs) d.appendChild(el('div', 'g-line', `${x.s}: 50-day average ${x.fast} ${x.up ? 'above' : 'under'} its 200-day ${x.slow} since ${x.since}, so ${x.up ? 'held' : 'in cash'}.`));
@@ -549,16 +555,22 @@
   function positions(root) {
     const dm = (t) => (isFinite(t) ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '–');
     const M = calc(); root.textContent = ''; const B = window.SRBook, redraw = () => SRApp.renderDraw('tradepos');
-    if (B && M.value > 0) {
+    if (B && M.value > 0 && (M.live || !M.recOpen.length)) {   // without eToro there is no value for each position: no split drawn from nothing
       head(root, 'Portfolio split');
       B.split(root, { id: 'demo', total: M.value, cash: M.cash, redraw, items: M.positions.map((p) => ({ value: p.amount + p.pl, order: p.opened || 0, by: { asset: p.sym, cls: p.cls || 'Other', sec: p.sec || (p.cls && p.cls !== 'Stocks' ? p.cls : 'Not known'), rule: ARM[p.arm] || (p.arm === 'hand' ? 'By hand' : p.arm), side: p.side > 0 ? 'Long' : 'Short' } })),
         groups: [['asset', 'Asset'], ['cls', 'Class'], ['sec', 'Sector'], ['rule', 'Rule'], ['side', 'Long / short']] });
     }
     // build 168: the rows sort by a tap on a column's name (book.js); the sort chips that were here are gone (each was a column:
     // Result = P/L, Size = Position, Nearest stop = To stop, Newest = Opened). With no column chosen, the best result first.
-    head(root, `Open positions (${M.positions.length})`);
+    head(root, `Open positions (${M.live ? M.positions.length : M.recOpen.length})`);
     const pos = M.positions.slice().sort((a, b) => b.pl - a.pl);
-    if (!pos.length) root.appendChild(el('div', 'g-hint', M.live ? 'No open position.' : 'Waiting for eToro.'));
+    if (!M.live && M.recOpen.length && B) {
+      root.appendChild(el('div', 'g-hint', `From the VM's record of ${when(M.P.made)}. Gains need eToro's answer.`));
+      B.rows(root, { id: 'demo-rec', head: 'Asset', redraw, fields: [['size', 'Position'], ['entry', 'Open'], ['stop', 'Stop'], ['target', 'Target'], ['opened', 'Opened']], defaults: ['size', 'entry', 'stop'],
+        items: M.recOpen.map((t) => ({ key: String(t.positionId || t.id), name: t.s, tag: `${t.side > 0 ? '' : 'Short'}${t.lev > 1 ? ' ×' + t.lev : ''}`.trim(), lead: (n) => { if (window.SRLogo) window.SRLogo.lead(n, t.id, t.s, 22); },
+          cells: { size: [usd(t.size), '', +t.size || null], entry: [px(t.entry), '', +t.entry || null], stop: [t.stop > 0 ? px(t.stop) : '–', '', t.stop || null], target: [t.target > 0 ? px(t.target) : '–', '', t.target || null], opened: [dm(Date.parse(t.opened)), '', Date.parse(t.opened) || null] },
+          detail: (panel) => { panel.appendChild(el('div', 't-l2', `${ARM[t.arm] || t.arm} · invested ${usd(t.amount)}`)); const go = panel.appendChild(el('button', 'bk-go', 'Chart and more ›')); go.type = 'button'; go.addEventListener('click', () => openAsset({ sym: t.s, id: t.id, t })); } })) });
+    } else if (!pos.length) root.appendChild(el('div', 'g-hint', M.live ? 'No open position.' : 'Waiting for eToro.'));
     else if (B) B.rows(root, { id: 'demo-pos', head: 'Asset', redraw,
       fields: [['pl', 'P/L'], ['pct', 'P/L %'], ['share', 'Share'], ['day', 'Today'], ['value', 'Value'], ['move', 'Move %'], ['r', 'R'], ['price', 'Price'], ['stop', 'To stop'], ['left', 'Ends in'], ['size', 'Position'], ['opened', 'Opened']],
       defaults: ['pl', 'pct', 'share'],
@@ -670,7 +682,7 @@
     tile(g, 'eToro reading', M.live ? 'live' : 'not live', M.live ? `every 5 seconds · ${clock(M.L.at)}` : String(M.L.err || 'connecting'), M.live ? 'up' : 'down');
     tile(g, 'VM record', P.made ? when(P.made) : '–', S().vmSilent() ? 'SILENT: see the note at the top' : P.mode === 'live' ? 'orders are being sent (demo)' : P.mode ? 'dry run: no orders' : '', S().vmSilent() ? 'down' : '');
     tile(g, 'VM timetable', '5 min · 02:15', 'a look every 5 minutes on weekdays, also during the scan; scan, orders and the check of the orders at 02:15');
-    tile(g, 'Daily review', E.length ? E[0].date : '–', 'every morning at 06:47');
+    tile(g, 'Daily review', E.length ? dayKey(E[0].date + 'T12:00:00Z') : '–', 'every morning but Monday, 06:47');
     return true;
   }
 
