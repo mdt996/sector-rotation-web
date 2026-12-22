@@ -2192,3 +2192,14 @@ button.bk-tr { cursor: pointer; }
 .t-rev[open] > summary::after, .sc-how[open] > summary::after { transform: rotate(-135deg); }
 .t-rev { padding: 2px 12px; } .t-rev[open] { padding-bottom: 10px; }
 #dash-root .ob-rtest, .ob-rtest { margin: 2px 0 0; font-size: 12px; }
+
+/* build 193: since you last looked; what you use */
+.g-bl.is-go { font: inherit; font-size: 14px; color: inherit; width: 100%; text-align: left; background: none; border: 0; padding: 7px 0; cursor: pointer; }
+.g-bl.is-go::after { content: '›'; margin-left: auto; color: var(--color-fg-muted); }
+.g-bl .g-bl-v { min-width: 0; }
+.g-bl-ago { margin-left: 8px; font-weight: 400; font-size: 12px; color: var(--color-fg-muted); }
+.use-h { margin: 4px 0; font-size: 12.5px; color: var(--color-fg-muted); }
+.use-r { display: flex; align-items: center; gap: 12px; padding: 7px 0; border-top: 1px solid var(--color-border-line); }
+.use-a { flex: 1; min-width: 0; } .use-a b { display: block; font-size: 14px; font-weight: 600; } .use-a small { font-size: 12px; color: var(--color-fg-muted); }
+.use-n { font-size: 13px; font-variant-numeric: tabular-nums; } .use-n.is-0 { color: var(--color-warn); }
+.use-b { display: flex; gap: 8px; margin: 10px 0 4px; } .use-b button { flex: 1; }

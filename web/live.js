@@ -1463,7 +1463,7 @@
   function peekOff() { if (!peek) return false; peek = false; $('search-results').hidden = true; $('search-detail').hidden = false; want('search', []); return true; }
   let direct = false; // an asset opened from Today, Portfolio or Markets: Back closes the sheet
   function back() { if (peekOff()) { $('search-q').value = ''; return true; } for (const v of views) if (v.back()) return true; for (const f of backs) { try { if (f()) return true; } catch (e) { /* the next one */ } } if (sheet().hidden) return false; if (!$('search-detail').hidden) { if (direct) { direct = false; close(); } else closeDetail(); } else close(); return true; }
-  function openAsset(inst) { direct = true; sheet().hidden = false; document.body.classList.add('sheet-open'); openDetail(inst); try { sheet().scrollTop = 0; $('search-detail').scrollTop = 0; } catch (e) { /* not scrollable */ } }   // the page opens at its top: the name, the price and the chart
+  function openAsset(inst) { if (window.SRUse) { window.SRUse.hit('Asset page', 'screen', 'Asset page'); setTimeout(window.SRUse.scan, 5000); } direct = true; sheet().hidden = false; document.body.classList.add('sheet-open'); openDetail(inst); try { sheet().scrollTop = 0; $('search-detail').scrollTop = 0; } catch (e) { /* not scrollable */ } }   // the page opens at its top: the name, the price and the chart
   function openDetail(r) {
     peek = false;
     const recent = lsGet('sr.recent', []).filter((x) => x.id !== r.id);

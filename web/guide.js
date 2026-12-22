@@ -383,13 +383,36 @@
       .then((r) => { if (!r || r.status !== 200) return; ev.m = new Map((JSON.parse(r.body).items || []).map((it) => [+it.instrumentId, it.nextEarningDate || null])); ev.key = key; ev.at = Date.now(); SRApp.renderDraw('today'); })
       .catch(() => { /* asked again later */ }).finally(() => { ev.busy = false; });
   }
+  // build 193: what Today shows now, in a few figures, to compare with the next time the app is opened (seen.js)
+  let topMemo = { made: null, top: null };
+  function snapshot(H, st, D) {
+    const h = {}; for (const x of H) if (x.live && x.value > 0 && x.ticker !== 'CASH' && x.paid != null) h[x.ticker] = [Math.round(x.value * 100) / 100, x.paid];
+    const X = window.SRScreen, made = X && X.scanMade ? X.scanMade() : null;
+    if (made && topMemo.made !== made) topMemo = { made, top: X.topOf('rank', 60).filter((r) => r.buy && r.q).slice(0, 10).map((r) => r.sym) };
+    const B = window.SRLabs && window.SRLabs.brief ? window.SRLabs.brief() : null;
+    return { h: Object.keys(h).length ? h : null, inn: st.inn, sig: made && topMemo.top.length ? topMemo : null, demo: D && D.value > 0 ? { value: Math.round(D.value), live: !!D.live } : null,
+      labs: B && B.labs.length ? Object.fromEntries(B.labs.map((x) => [x.key, [x.name, Math.round(x.equity * 100) / 100, x.word || '']])) : null };
+  }
+  function sinceLines(D, base, cur) {
+    const S = window.SRSeen.diff(base, cur), out = [], sgn = (x) => (x > 0 ? 'up' : x < 0 ? 'down' : ''), m$ = (x) => `${x >= 0 ? '+' : '−'}$${d3.format(',.0f')(Math.abs(x))}`;
+    if (S.money && (Math.abs(S.money[0]) >= 1 || S.movers.length)) out.push(['Your money', [[`${S.money[0] >= 0 ? '+' : '−'}${eur(Math.abs(S.money[0]))} (${pct(S.money[1])})`, sgn(S.money[0])], ...S.movers.map(([t, v]) => [`${t} ${pct(v)}`, sgn(v)])], 'holdings']);
+    if (S.inn != null) out.push(['Plan', [[S.inn ? 'Semis signal turned IN' : 'Semis signal turned OUT', '']], 'plan']);
+    if (S.fresh.length) out.push(['New top 10', [...S.fresh.slice(0, 3).map((s) => [s, '']), ...(S.fresh.length > 3 ? [[`${S.fresh.length - 3} more`, '']] : [])], 'screener']);
+    const C = ((D && D.all) || []).filter((c) => c[0] > base.at), net = d3.sum(C, (c) => c[1]);
+    if (C.length || (S.demo != null && Math.abs(S.demo) >= 50)) out.push(['Demo', [...(S.demo != null ? [[m$(S.demo), sgn(S.demo)]] : []), ...(C.length ? [[`${C.length} closed (${m$(net)})`, sgn(net)]] : [])], 'demo']);
+    if (S.words.length) out.push(['Labs', S.words.slice(0, 2).map(([n, a, b]) => [`${n}: ${a} → ${b}`, '']), 'labs']);
+    else if (S.lab) out.push(['Labs', [[`${S.lab[0]} ${pct(S.lab[1])}`, sgn(S.lab[1])]], 'labs']);
+    return out;
+  }
   function briefCard(box, H, st) {
     const lines = [], live = H.filter((h) => h.value > 0 && h.chg != null && h.ticker !== 'CASH'), sgn = (x) => (x >= 0 ? 'up' : 'down');
+    const D = window.SRTrade ? window.SRTrade.brief() : null, cur = window.SRSeen ? snapshot(H, st, D) : null, base = window.SRSeen ? window.SRSeen.base() : null;
+    if (cur && !document.hidden) window.SRSeen.note(cur);
+    if (base) { lines.push(...sinceLines(D, base, cur)); if (!lines.length) lines.push(['', [['Nothing worth a look.', '']]]); }
     const mv = live.slice().sort((a, b) => Math.abs(b.chg) - Math.abs(a.chg)).filter((h) => Math.abs(h.chg) >= 0.005).slice(0, 3);
-    if (mv.length) lines.push(['Moved most', mv.map((h) => [`${h.ticker} ${pct(h.chg)}`, sgn(h.chg)])]);
-    const D = window.SRTrade ? window.SRTrade.brief() : null;
-    if (D && D.live && D.day != null && D.dayBase > 0) lines.push(['Demo', [[`${D.day >= 0 ? '+' : '−'}$${d3.format(',.0f')(Math.abs(D.day))} (${pct(D.day / D.dayBase, 2)}) today`, sgn(D.day)], [`${D.n} open`, '']]]);
-    if (D && (D.opened || D.closed.length)) { const net = d3.sum(D.closed, (c) => c.net); lines.push(['Program, 24 h', [[`${D.opened} opened`, ''], [`${D.closed.length} closed${D.closed.length ? ` (${net >= 0 ? '+' : '−'}$${d3.format(',.0f')(Math.abs(net))})` : ''}`, D.closed.length ? sgn(net) : '']]]); }
+    if (!base && mv.length) lines.push(['Moved most', mv.map((h) => [`${h.ticker} ${pct(h.chg)}`, sgn(h.chg)])]);
+    if (!base && D && D.live && D.day != null && D.dayBase > 0) lines.push(['Demo', [[`${D.day >= 0 ? '+' : '−'}$${d3.format(',.0f')(Math.abs(D.day))} (${pct(D.day / D.dayBase, 2)}) today`, sgn(D.day)], [`${D.n} open`, '']]]);
+    if (!base && D && (D.opened || D.closed.length)) { const net = d3.sum(D.closed, (c) => c.net); lines.push(['Program, 24 h', [[`${D.opened} opened`, ''], [`${D.closed.length} closed${D.closed.length ? ` (${net >= 0 ? '+' : '−'}$${d3.format(',.0f')(Math.abs(net))})` : ''}`, D.closed.length ? sgn(net) : '']]]); }
     // (how far the plan's own trigger is stays in the plan card just below: not repeated here)
     // results within a week: your holdings (through the asset the app follows) and the demo's open trades
     const ids = new Map(); for (const h of H.filter((x) => x.value > 0 && x.ticker !== 'CASH')) { const l = window.SRLive && SRLive.liveOf ? SRLive.liveOf(h) : null; if (l && l.id) ids.set(l.id, h.ticker); }
@@ -402,8 +425,8 @@
     }
     if (wk.length) lines.push(['Results', wk.sort((a, b) => a[0] - b[0]).map(([t, sym]) => [`${sym} ${d3.utcFormat('%a %-d')(new Date(t))}`, ''])]);
     if (!lines.length) return;
-    const c = card(box, 'brief', 'Since yesterday');
-    for (const [k, parts] of lines) { const r = c.appendChild(el('div', 'g-bl')); r.appendChild(el('span', 'g-bl-k', k)); const v = r.appendChild(el('span', 'g-bl-v')); parts.forEach(([t, cl], i) => { if (i) v.appendChild(el('span', 'g-muted', ' · ')); v.appendChild(el('b', cl, t)); }); }
+    const c = card(box, 'brief', base ? 'Since you last looked' : 'Since yesterday'); if (base) c.firstChild.appendChild(el('small', 'g-bl-ago', window.SRSeen.ago(base.at)));
+    for (const [k, parts, dest] of lines) { const r = c.appendChild(el(dest ? 'button' : 'div', 'g-bl' + (dest ? ' is-go' : ''))); if (dest) { r.type = 'button'; r.addEventListener('click', () => go(dest)); } if (k) r.appendChild(el('span', 'g-bl-k', k)); const v = r.appendChild(el('span', 'g-bl-v')); parts.forEach(([t, cl], i) => { if (i) v.appendChild(el('span', 'g-muted', ' · ')); v.appendChild(el('b', cl, t)); }); }
   }
   function verdictCard(box, H, st) {
     if (!st.P) {
@@ -630,6 +653,7 @@
     const two = window.innerWidth >= 1100, box = two ? outer.appendChild(el('div', 'g-col')) : outer, right = two ? outer.appendChild(el('div', 'g-col')) : outer;
     outer.classList.toggle('g-two', two);
     hero(box, H);
+    briefCard(box, H, st);   // build 193: first, what changed since the last look
     if (c0.source !== 'yahoo' && !(c0.apiKey && c0.userKey)) {
       const c = card(box, 'warn', 'Connect eToro for live prices');
       // someone new: their own eToro keys first; an account (optional) keeps them on all their phones
@@ -643,7 +667,6 @@
     if (window.SRPlan && window.SRPlan.todayBlock) window.SRPlan.todayBlock(box);   // your game plan: your limits kept or broken, your planned trades against the live price (plan.js, build 161)
     lookDeck(box); moversBlock(box, H, st);
     verdictCard(box, H, st);
-    briefCard(box, H, st);
     watchCard(box, H, st);
     setupCard(box, H, st);
     practiceCard(right);

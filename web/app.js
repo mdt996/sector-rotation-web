@@ -309,6 +309,7 @@
     }) : []));
     subbar.hidden = subs.length < 2;
     try { localStorage.setItem('sr.nav', JSON.stringify(nav)); } catch (e) { /* not kept */ }
+    if (window.SRUse) setTimeout(() => window.SRUse.place(window.appWhere()), 0);   // build 193: counted on this device only
     if (!keepScroll) window.scrollTo(0, 0);
     SRApp.render(); // drawings skip hidden blocks, so the newly shown ones are drawn now
   }

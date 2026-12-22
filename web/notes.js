@@ -1,2 +1,2 @@
 // What changed in this build of the screens (shown once after an update).
-window.SR_NOTES = {"build": 192, "text": "Rankings leave out false jumps (splits, unit changes). Demo shows the VM's record when eToro is silent. Clearer order-book test."};
+window.SR_NOTES = {"build": 193, "text": "Today opens with what changed since you last looked. Settings > What you use counts what you open, on this device only."};

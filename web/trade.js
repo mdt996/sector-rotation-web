@@ -852,6 +852,6 @@
         return id ? String(id) : p;
       })).size;
       b = { live: M.live, value: M.value, day: M.perf.day, dayBase: M.perf.dayBase, n: M.positions.length, ids: M.positions.map((p) => [p.id, p.sym]),
-        opened, closed: M.closed.filter((c) => program(c) && c.at > day0), lastRun: M.P.made ? Date.parse(M.P.made) : null }; } catch (e) { b = null; }
+        opened, closed: M.closed.filter((c) => program(c) && c.at > day0), all: M.closed.filter(program).map((c) => [c.at, c.net]), lastRun: M.P.made ? Date.parse(M.P.made) : null }; } catch (e) { b = null; }
     briefMemo = { at: Date.now(), b }; return b; } };
 })();
