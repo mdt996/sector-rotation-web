@@ -843,6 +843,7 @@
     outer.classList.toggle('g-two', two);
     { const hr = hero(box, H); gainLine(hr, H); afterLine(hr, K, all, st, T.total); }
     splitBar(box, all, colorOf, st);
+    if (window.SRBets) window.SRBets.row(box, all);   // build 195: how many separate bets these holdings really are; a tap opens the groups
     // against the plan, and the tax so far: beside the list on a wide window, AFTER it on a phone (the holdings come first)
     const cards = (box) => {
     if (st.T && st.size > 0) {

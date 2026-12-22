@@ -1,2 +1,2 @@
 // What changed in this build of the screens (shown once after an update).
-window.SR_NOTES = {"build": 194, "text": "Plan a trade has a time machine: the plan replayed 10,000 times on the asset's own past days."};
+window.SR_NOTES = {"build": 195, "text": "Portfolio shows which of your holdings are really the same bet. Plan a trade says when you would be adding to one."};

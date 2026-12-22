@@ -146,7 +146,9 @@
       const btns = s.appendChild(el('div', 'g-btns gp-btns')), bSave = btns.appendChild(el('button', 'btn primary gp-save', old ? 'Save changes' : 'Save the plan')); bSave.type = 'button';
       if (old) { const bDel = btns.appendChild(el('button', 'btn gp-del', 'Delete')); bDel.type = 'button'; bDel.addEventListener('click', () => { save((c) => { c.tradePlans = plans().filter((p) => +p.id !== id); }); close(); }); }
       s.appendChild(el('div', 'gp-note', 'Arithmetic on your own numbers, before fees. Not advice: the app sends no order.'));
-      let last = null;
+      let last = null, same = null;
+      // build 195: does it move with something already held? From the histories the app keeps; said only when they are there
+      if (window.SRBets && window.SRLive && SRLive.candles) { const H = holdings(), ids = window.SRBets.list(H).map((h) => +h.id).filter((x) => x > 0), say = () => SRLive.candles(id, 'OneDay', 1000, 2).then((rows) => { const L = window.SRBets.list(H); same = window.SRBets.like((window.SRBets._hist.get(id) || {}).m || window.SRBets.closes(rows), L, window.SRBets.totalOf(H)); if (s.isConnected) draw(); }).catch(() => { /* not said */ }); window.SRBets.load(ids, say); say(); }
       const draw = () => {
         const rate = rateOf(id), sz = size({ entry: num(iE.value), stop: num(iS.value), target: num(iT.value), risk: num(iR.value), rate }); last = sz.ok ? { sz, rate } : null;
         replay(sz.ok ? { entry: num(iE.value), stop: num(iS.value), target: num(iT.value) || null, value: sz.value } : null);
@@ -158,6 +160,7 @@
         const one = (cls, w, label, v) => { const r = bar.appendChild(el('div', 'gp-rr-r ' + cls)); r.appendChild(el('span', '', label)); const t = r.appendChild(el('div', 'gp-rr-t')); t.appendChild(el('i')).style.width = Math.max(2, 100 * w / top) + '%'; r.appendChild(el('b', '', v)); };
         one('is-stop', sz.loss, 'Stop', eur(-sz.loss)); if (sz.gain != null) one('is-target', sz.gain, 'Target', eur(sz.gain, true));
         const facts = [`The stop is ${pc(100 * sz.away)} away`]; if (sz.rr != null) facts.push(`the target pays ${sz.rr.toFixed(1)} for 1 risked`); out.appendChild(el('div', 'gp-facts', facts.join(' · ') + '.'));
+        if (same && same.keys.length) out.appendChild(el('div', 'gp-facts gp-same', `Same bet as ${same.keys.slice(0, 3).join(', ')}${same.keys.length > 3 ? ` +${same.keys.length - 3}` : ''}: ${pc(100 * same.money)} of your money is in it already.`));
         const warn = []; if (R.total > 0 && sz.value > R.total) warn.push('This size is more than your whole portfolio.'); else if (R.total > 0 && R.R.one > 0 && 100 * sz.value / R.total > R.R.one) warn.push(`This size is above your limit of ${R.R.one}% for one holding.`);
         if (R.total > 0 && R.R.risk > 0 && sz.loss > R.total * R.R.risk / 100 + 0.005) warn.push(`You would risk ${pc(100 * sz.loss / R.total)} of your portfolio: your limit is ${R.R.risk}%.`);
         for (const w of warn) out.appendChild(el('div', 'gp-warn', w));
@@ -204,5 +207,5 @@
     return s;
   }
 
-  window.SRPlan = { money, whole, size, where, rules, weather, num, RULES0, plans, open, openRules, todayBlock, has: (id) => plans().some((p) => +p.id === +id), close };
+  window.SRPlan = { sheet, money, whole, size, where, rules, weather, num, RULES0, plans, open, openRules, todayBlock, has: (id) => plans().some((p) => +p.id === +id), close };
 })();
