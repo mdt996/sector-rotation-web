@@ -54,20 +54,10 @@
   const list = (H) => (H || []).filter((h) => h.value > 0 && !h.pending && !/^CASH/i.test(h.ticker)).map((h) => { const l = window.SRLive && SRLive.liveOf ? SRLive.liveOf(h) : null, id = l && l.id ? l.id : null, x = id ? hist.get(id) : null; return { key: h.ticker, id: id || h.ticker, value: h.value, m: x ? x.m : null, asked: !id || !!x }; });
   const totalOf = (H) => (H || []).filter((h) => h.value > 0 && !h.pending).reduce((p, h) => p + h.value, 0);
 
-  // ---- the row on Portfolio, and its sheet ----
+  // ---- its sheet (the tile on Portfolio: checks.js) ----
   const el = (t, c, s) => { const e = document.createElement(t); if (c) e.className = c; if (s != null) e.textContent = s; return e; };
   const pc = (x) => (x > 0 && x < 0.005 ? '<1%' : Math.round(100 * x) + '%'), NS = 'http://www.w3.org/2000/svg';
   const known = (B) => B.n - B.unknown.length, sets = (B) => Math.max(1, Math.round(B.eff));
-  function strip(box, B) { const s = box.appendChild(el('span', 'bt-strip')); s.setAttribute('aria-hidden', 'true'); B.groups.forEach((g, i) => { const b = s.appendChild(el('i')); b.style.flexGrow = Math.max(0.001, g.swings); b.style.opacity = Math.max(0.18, 1 - i * 0.24); }); }
-  function row(box, H) {
-    const L = list(H); if (L.length < 3) return null;
-    load(L.filter((h) => typeof h.id === 'number' || /^\d+$/.test(h.id)).map((h) => +h.id), () => { if (window.SRApp) SRApp.renderDraw('pfolio'); });
-    const r = box.appendChild(el('button', 'bt-row')); r.type = 'button';
-    if (L.some((h) => !h.asked)) { r.disabled = true; r.appendChild(el('span', 'bt-t', 'Checking which holdings move together…')); r.appendChild(el('span', 'bt-strip')); return r; }
-    const B = build(L, totalOf(H)); if (!B.eff) { r.remove(); return null; }
-    const t = r.appendChild(el('span', 'bt-t')); t.append(el('b', '', `${known(B)} holdings`), ' act like ', el('b', '', sets(B) === 1 ? 'one bet' : `about ${sets(B)} bets`)); strip(r, B);
-    r.addEventListener('click', () => open(H)); return r;
-  }
   function open(H) {
     const L = list(H), B = build(L, totalOf(H)); if (!B.eff || !window.SRPlan || !window.SRPlan.sheet) return;
     window.SRPlan.sheet('Same bets', 'bt-sheet', (s) => {
@@ -96,5 +86,5 @@
     let on = null;
     s.addEventListener('click', (ev) => { const b = s.getBoundingClientRect(), j = Math.floor(((ev.clientX - b.left) * W / b.width - X0) / c), i = Math.floor((ev.clientY - b.top) * (h * n) / b.height / h); if (i < 0 || j < 0 || i >= n || j >= n || i === j) return; if (on) on.classList.remove('is-on'); on = cells[i][j]; on.classList.add('is-on'); const v = B.C[i][j]; say.textContent = `${B.keys[i]} and ${B.keys[j]}: ${v.toFixed(2).replace('-', '−')}, ${v >= SAME ? 'one bet' : v >= 0.4 ? 'partly together' : v > -0.2 ? 'mostly separate' : 'opposite ways'}.`; });
   }
-  window.SRBets = { closes, corr, build, like, load, list, totalOf, row, open, SAME, MIN, _hist: hist };
+  window.SRBets = { closes, corr, build, like, load, list, totalOf, open, known, sets, SAME, MIN, _hist: hist };
 })();

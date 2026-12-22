@@ -423,6 +423,7 @@
       const d = ev.m.get(id), t = d ? Date.parse(String(d).slice(0, 10) + 'T00:00:00Z') : NaN;
       if (t >= today && t < today + 7 * 864e5) wk.push([t, sym]);
     }
+    { const E = window.SRChecks ? window.SRChecks.ahead() : []; if (E.length) lines.push(['Ahead', E.slice(0, 3).map((x) => [x, ''])]); }   // build 196: the Fed, US inflation, US jobs within a week
     if (wk.length) lines.push(['Results', wk.sort((a, b) => a[0] - b[0]).map(([t, sym]) => [`${sym} ${d3.utcFormat('%a %-d')(new Date(t))}`, ''])]);
     if (!lines.length) return;
     const c = card(box, 'brief', base ? 'Since you last looked' : 'Since yesterday'); if (base) c.firstChild.appendChild(el('small', 'g-bl-ago', window.SRSeen.ago(base.at)));
@@ -843,7 +844,7 @@
     outer.classList.toggle('g-two', two);
     { const hr = hero(box, H); gainLine(hr, H); afterLine(hr, K, all, st, T.total); }
     splitBar(box, all, colorOf, st);
-    if (window.SRBets) window.SRBets.row(box, all);   // build 195: how many separate bets these holdings really are; a tap opens the groups
+    if (window.SRChecks) window.SRChecks.tiles(box, all);   // builds 195 and 196: same bets, the worst fall of today's mix, what was sold; a tap opens each
     // against the plan, and the tax so far: beside the list on a wide window, AFTER it on a phone (the holdings come first)
     const cards = (box) => {
     if (st.T && st.size > 0) {

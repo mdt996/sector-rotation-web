@@ -1,2 +1,2 @@
 // What changed in this build of the screens (shown once after an update).
-window.SR_NOTES = {"build": 195, "text": "Portfolio shows which of your holdings are really the same bet. Plan a trade says when you would be adding to one."};
+window.SR_NOTES = {"build": 196, "text": "Portfolio: three checks, a tap each. Same bets, the worst fall of today's mix, and what your sales did after."};
