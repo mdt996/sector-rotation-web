@@ -1,2 +1,2 @@
 // What changed in this build of the screens (shown once after an update).
-window.SR_NOTES = {"build": 193, "text": "Today opens with what changed since you last looked. Settings > What you use counts what you open, on this device only."};
+window.SR_NOTES = {"build": 194, "text": "Plan a trade has a time machine: the plan replayed 10,000 times on the asset's own past days."};

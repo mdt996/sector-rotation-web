@@ -659,5 +659,5 @@
   dash.draw('petax', (outer) => drawEtoro(outer));
   setInterval(() => { if (document.hidden) return; SRApp.renderDraw('ptax'); }, 10000);   // live: the values move with the prices
 
-  window.SRTax = { _doors: DOORS, RATE, ALLOWANCE, realised, revolut, taxOn, carryFor, compact, etoroYear, etoroRead, summary, kindOf, ifSold, afterTax, need, keepNow, baseOf, report, reportText, lines2074, lines2086, loadCoins, _coins: coinPx, worth, held, coinRatio, fundOf, fxOf, joined, closeAt, loadYard, _yard: yard };
+  window.SRTax = { feeFor, _doors: DOORS, RATE, ALLOWANCE, realised, revolut, taxOn, carryFor, compact, etoroYear, etoroRead, summary, kindOf, ifSold, afterTax, need, keepNow, baseOf, report, reportText, lines2074, lines2086, loadCoins, _coins: coinPx, worth, held, coinRatio, fundOf, fxOf, joined, closeAt, loadYard, _yard: yard };
 })();

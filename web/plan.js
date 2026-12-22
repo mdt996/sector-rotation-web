@@ -76,6 +76,64 @@
   }
   const field = (box, label, value, hint) => { const f = box.appendChild(el('label', 'gp-f')); f.appendChild(el('span', '', label)); const i = f.appendChild(el('input')); i.type = 'text'; i.inputMode = 'decimal'; i.autocomplete = 'off'; i.value = value == null ? '' : value; if (hint) i.placeholder = hint; return i; };
   const trim = (x) => (x == null || !isFinite(x) ? '' : String(+(+x).toPrecision(6)));
+  // ---- the time machine (build 194): the plan replayed on the asset's own past days (replay.js), drawn under the sums ----
+  const TM = [[1, '1 month', 21, 30], [3, '3 months', 63, 91], [6, '6 months', 126, 182]];   // months, name, trading days, days of a market that never closes
+  const NS = 'http://www.w3.org/2000/svg', sv = (p, t, a, txt) => { const e = document.createElementNS(NS, t); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); if (txt != null) e.textContent = txt; return p.appendChild(e); };
+  const p0 = (x) => (x > 0 && x < 0.005 ? '<1%' : Math.round(100 * x) + '%');
+  // shares shown as whole numbers that add up to 100: the largest takes what rounding leaves
+  function whole(a) { const r = a.map((x) => Math.round(100 * x)), i = r.indexOf(Math.max(...r)); r[i] += 100 - r.reduce((x, y) => x + y, 0); return r; }
+  // money: what an end leaves, from its result as a part of the entry (value: what was put in): fees both ways, the French tax on a gain.
+  // `avg`: with no trend the average before fees is nothing, whatever the stop and the target, so what is sure is the fees. The replays'
+  // own average (r.res) is not shown: over 3,114 pairs of past trades it said nothing about the real one (measured 22 Dec 2026).
+  function money(r, value, coin) {
+    const T = window.SRTax, fee = T && T.feeFor ? (v) => T.feeFor(coin ? 'crypto' : 'sec', v) : (v) => (coin ? 0.0009 * v : Math.max(1, 0.0025 * v)), rate = T && T.RATE ? T.RATE : 0.314;
+    const net = (res) => (res == null ? null : value * res - fee(value) - fee(value * (1 + res))), keep = (x) => (x > 0 ? x * (1 - rate) : x);
+    const w = net(r.atTarget), l = net(r.atStop);
+    return { avg: -2 * fee(value), target: keep(w), stop: l, need: w > 0 && l < 0 ? -l / (w - l) : null };   // need: how often the target must beat the stop to come out even
+  }
+  function fanChart(box, r, p, H) {
+    const W = 340, HH = 132, pad = 6, right = 62, F = r.fan, all = [p.stop, p.entry, ...(p.target ? [p.target] : []), ...F.q.flatMap((q) => [q[0] * p.entry, q[4] * p.entry])], lo = Math.min(...all), hi = Math.max(...all);
+    const x = (t) => (W - right) * t / H, y = (v) => pad + (HH - 2 * pad) * (hi - v) / (hi - lo || 1), s = sv(box, 'svg', { viewBox: `0 0 ${W} ${HH}`, class: 'tm-fan', role: 'img', 'aria-label': `Where the price ends in the replays: nine times in ten between ${trim(F.q[F.q.length - 1][0] * p.entry)} and ${trim(F.q[F.q.length - 1][4] * p.entry)}` });
+    const band = (a, b, cls) => sv(s, 'path', { class: cls, d: `M0 ${y(p.entry).toFixed(1)}` + F.at.map((t, i) => `L${x(t).toFixed(1)} ${y(F.q[i][b] * p.entry).toFixed(1)}`).join('') + F.at.map((t, i) => [t, i]).reverse().map(([t, i]) => `L${x(t).toFixed(1)} ${y(F.q[i][a] * p.entry).toFixed(1)}`).join('') + 'Z' });
+    band(0, 4, 'tm-b90'); band(1, 3, 'tm-b50');
+    // the names at the right, kept 13 apart so that a near stop is still readable
+    const L = [['Target', p.target, 'is-target'], ['Entry', p.entry, 'is-entry'], ['Stop', p.stop, 'is-stop']].filter((q) => q[1]).map(([n, v, c]) => ({ n, v, c, y: y(v), ly: y(v) })).sort((a, b) => a.y - b.y);
+    for (let i = 1; i < L.length; i++) if (L[i].ly - L[i - 1].ly < 13) L[i].ly = L[i - 1].ly + 13; const over = L[L.length - 1].ly - (HH - 5); if (over > 0) for (let i = L.length - 1; i >= 0; i--) { L[i].ly = Math.min(L[i].ly, i === L.length - 1 ? HH - 5 : L[i + 1].ly - 13); }
+    for (const q of L) { sv(s, 'line', { x1: 0, x2: W - right, y1: q.y, y2: q.y, class: 'tm-l ' + q.c }); sv(s, 'text', { x: W - right + 6, y: q.ly + 4, class: 'tm-t ' + q.c }, q.n); }
+  }
+  function timeMachine(box, id, coin) {
+    const s = box.appendChild(el('section', 'tm')), hd = s.appendChild(el('div', 'tm-h')); hd.appendChild(el('b', '', 'Time machine'));
+    const seg = hd.appendChild(el('div', 'tm-seg')); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'How long the trade may last');
+    let m = 3, plan = null, D = null, note = 'Reading its history…', wait = 0; try { m = +localStorage.getItem('sr.tmMonths') || 3; } catch (e) { m = 3; } if (!TM.some((t) => t[0] === m)) m = 3;
+    const body = s.appendChild(el('div', 'tm-b')), B = TM.map(([k, name]) => { const b = seg.appendChild(el('button', '', name)); b.type = 'button'; b.addEventListener('click', () => { m = k; try { localStorage.setItem('sr.tmMonths', String(k)); } catch (e) { /* not kept */ } draw(); }); return [k, b]; });
+    let more = false;
+    const draw = () => {
+      for (const [k, b] of B) b.setAttribute('aria-pressed', String(k === m));
+      s.hidden = !plan; if (!plan) return; body.replaceChildren();
+      if (!D || D.n < window.SRReplay.MIN) { body.appendChild(el('p', 'tm-say', D ? `Too little history to replay: ${D.n} days.` : note)); return; }
+      const row = TM.find((t) => t[0] === m), H = coin ? row[3] : row[2], P = { entry: plan.entry, stop: plan.stop, target: plan.target }, r = window.SRReplay.run(D, P, { days: H, fan: true }), $ = money(r, plan.value, coin), pct3 = whole([r.target, r.open, r.stop]);
+      s._r = r; s._m = $;   // for the tests
+      fanChart(body, r, P, H);
+      const parts = [['is-target', 'Target first', pct3[0], r.target], ['is-open', plan.target ? 'Neither' : 'Not stopped', pct3[1], r.open], ['is-stop', 'Stop first', pct3[2], r.stop]].filter((q, i) => plan.target || i);
+      const bar = body.appendChild(el('div', 'tm-bar')); bar.setAttribute('aria-hidden', 'true'); for (const [c, , , f] of parts) if (f > 0) bar.appendChild(el('i', c)).style.flexGrow = f;
+      const lg = body.appendChild(el('div', 'tm-lg')); for (const [c, n, w, f] of parts) { const q = lg.appendChild(el('span', c)); q.appendChild(el('b', '', f > 0 && w < 1 ? '<1%' : w + '%')); q.appendChild(el('small', '', n)); }
+      const say = body.appendChild(el('p', 'tm-say')); say.append('With no trend you just lose the fees: ', el('b', 'down', eur($.avg)), ' a trade.');
+      const d = body.appendChild(el('details', 'tm-more')); d.open = more; d.appendChild(el('summary', '', 'The figures behind it')); d.addEventListener('toggle', () => { more = d.open; });
+      const kv = (k, v) => { const q = d.appendChild(el('div', 'tm-kv')); q.appendChild(el('span', '', k)); q.appendChild(el('b', '', v)); };
+      if ($.target != null) kv('At the target you keep, after tax', eur($.target, true));
+      if ($.stop != null) kv('When stopped you lose, on average', eur(-$.stop));
+      if ($.need != null) kv('To break even, target before stop in', p0($.need));
+      kv('Usually over in', `${Math.round(r.days)} ${coin ? '' : 'trading '}days`);
+      const pa = window.SRReplay.past(D, P, H); if (pa && pa.n >= 100) kv(`From each past day since ${pa.from.slice(0, 4)}`, plan.target ? `target ${p0(pa.target)}, stop ${p0(pa.stop)}` : `stop ${p0(pa.stop)}`);
+      d.appendChild(el('p', '', `${(window.SRReplay.RUNS).toLocaleString('en-GB')} runs drawn from its last ${r.days0.toLocaleString('en-GB')} days, with no trend assumed.`));
+      d.appendChild(el('p', '', 'The line above keeps its past trend, which made odds worse in our tests.'));
+      d.appendChild(el('p', '', 'Tested on 5,702 past dates: 35% said for the target, 34% happened.'));
+      d.appendChild(el('p', '', 'A reality check, not a forecast: news can do what no past day did.'));
+    };
+    if (window.SRReplay && window.SRLive && SRLive.candles) SRLive.candles(id, 'OneDay', 1000, 2).then((rows) => { D = window.SRReplay.days(rows, new Date().toISOString().slice(0, 10)); draw(); }).catch(() => { note = 'Its history cannot be read right now.'; draw(); });
+    else s.remove();
+    return (p) => { plan = p; clearTimeout(wait); if (!p) draw(); else wait = setTimeout(draw, D ? 250 : 0); };   // typed figures: once the typing stops
+  }
   function open(inst) {
     const id = +inst.id, sym = inst.symbol || inst.sym || '', old = plans().find((p) => +p.id === id) || null, q = quote(id), R = rules(myRules(), holdings(), []), scan = (() => { try { return window.SRScreen && window.SRScreen.all ? window.SRScreen.all().find((r) => +r.id === id) : null; } catch (e) { return null; } })();
     sheet(`Plan · ${sym}`, 'gp-sheet', (s) => {
@@ -84,12 +142,14 @@
       const iE = field(g, 'Entry', old ? trim(old.e) : q ? trim(q.price) : ''), iS = field(g, 'Stop', old ? trim(old.st) : scan && scan.stop > 0 ? trim(scan.stop) : ''), iT = field(g, 'Target', old ? trim(old.t) : scan && scan.target > 0 ? trim(scan.target) : '', 'optional');
       const iR = field(g, 'I accept to lose €', old ? trim(old.risk) : R.total > 0 ? (R.total * R.R.risk / 100).toFixed(2) : '');
       const out = s.appendChild(el('div', 'gp-out')); out.setAttribute('aria-live', 'polite');
+      const replay = timeMachine(s, id, /crypto/i.test(String((scan && scan.cls) || inst.type || inst.cls || '')) || !!(window.SRLive && SRLive.isCoin && holdings().some((h) => h.ticker === sym && SRLive.isCoin(h))));
       const btns = s.appendChild(el('div', 'g-btns gp-btns')), bSave = btns.appendChild(el('button', 'btn primary gp-save', old ? 'Save changes' : 'Save the plan')); bSave.type = 'button';
       if (old) { const bDel = btns.appendChild(el('button', 'btn gp-del', 'Delete')); bDel.type = 'button'; bDel.addEventListener('click', () => { save((c) => { c.tradePlans = plans().filter((p) => +p.id !== id); }); close(); }); }
       s.appendChild(el('div', 'gp-note', 'Arithmetic on your own numbers, before fees. Not advice: the app sends no order.'));
       let last = null;
       const draw = () => {
         const rate = rateOf(id), sz = size({ entry: num(iE.value), stop: num(iS.value), target: num(iT.value), risk: num(iR.value), rate }); last = sz.ok ? { sz, rate } : null;
+        replay(sz.ok ? { entry: num(iE.value), stop: num(iS.value), target: num(iT.value) || null, value: sz.value } : null);
         out.replaceChildren(); bSave.disabled = !sz.ok;
         if (!sz.ok) { out.appendChild(el('div', 'gp-why', WHY[sz.why])); return; }
         const big = out.appendChild(el('div', 'gp-size')); big.appendChild(el('span', '', sz.long ? 'Buy' : 'Sell short')); big.appendChild(el('b', '', units(sz.q))); big.appendChild(el('span', '', `= ${eur(sz.value)}${R.total > 0 ? ` · ${pc(100 * sz.value / R.total)} of your portfolio` : ''}`));
@@ -144,5 +204,5 @@
     return s;
   }
 
-  window.SRPlan = { size, where, rules, weather, num, RULES0, plans, open, openRules, todayBlock, has: (id) => plans().some((p) => +p.id === +id), close };
+  window.SRPlan = { money, whole, size, where, rules, weather, num, RULES0, plans, open, openRules, todayBlock, has: (id) => plans().some((p) => +p.id === +id), close };
 })();
