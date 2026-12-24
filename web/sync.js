@@ -35,51 +35,65 @@
     return { doc: JSON.parse(b64d(j.content)) };
   }
 
-  function apply(doc) {
-    const cfg = SRApp.config(), s = doc.settings || {};
+  // What this device last had in common with GitHub: a short mark per setting (syncSeen). A setting still at its mark was not changed here,
+  // so a newer copy on GitHub wins; one that moved was changed here, so it goes up. (24 Dec 2026: an iPhone asleep since November put its
+  // old holdings and trades over the newer ones, because a price anchor filled in by itself counted as a change of everything.)
+  const mark = (v) => { const t = JSON.stringify(v === undefined ? null : v); let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } return t.length + '.' + (a >>> 0).toString(36) + (b >>> 0).toString(36); };
+  const marks = (s) => { const o = {}; for (const k of SYNCED) o[k] = mark(s[k]); return o; };
+
+  // a newer copy from GitHub: taken setting by setting. Returns the settings really changed on this device since, which stay and go up
+  function take(doc) {
+    const cfg = SRApp.config(), s = doc.settings || {}, seen = cfg.syncSeen, kept = [];
     let changed = false;
+    const set = (k) => { if (JSON.stringify(cfg[k]) !== JSON.stringify(s[k])) { cfg[k] = s[k]; changed = true; } };
     for (const k of SYNCED) {
-      if (!(k in s)) continue;
-      if (k === 'holdingsBase' && !(s.holdingsBase && s.holdingsBase.text === s.holdings)) continue; // only an anchor that matches the holdings
-      if (JSON.stringify(cfg[k]) !== JSON.stringify(s[k])) { cfg[k] = s[k]; changed = true; }
+      if (!(k in s) || k === 'holdingsBase') continue;
+      if (seen && mark(cfg[k]) !== seen[k] && mark(cfg[k]) !== mark(s[k])) { kept.push(k); continue; }
+      set(k);
     }
-    cfg.syncAt = doc.at; delete cfg.syncDirty;
+    // the price anchors follow the holdings they were taken for, and are never a change of their own
+    if (!kept.includes('holdings') && s.holdingsBase && s.holdingsBase.text === s.holdings) set('holdingsBase');
+    cfg.syncAt = doc.at; cfg.syncSeen = marks(s); if (!kept.length) delete cfg.syncDirty;
     SRApp.saveConfig(cfg);
     if (changed) SRApp.applyConfig();
-    return changed;
+    return kept;
   }
+  const upToDate = (doc) => { const who = ['phone', 'Mac', 'iPhone'].includes(doc.device) ? 'the ' + doc.device : doc.device || 'the other device'; setStatus(`Synced at ${hhmm(Date.now())}: last change from ${who}, ${new Date(doc.at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })}.`); };
 
   async function pushNow(t) {
-    const cfg = SRApp.config(), at = Date.now(), doc = { v: 1, at, device: device(), settings: {} };
-    for (const k of SYNCED) if (cfg[k] !== undefined) doc.settings[k] = cfg[k];
-    for (let attempt = 0; attempt < 2; attempt++) {
-      if (sha === null) { const g = await fetchRemote(t); if (g.error) return setStatus(g.error); }
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (sha === null) {   // never written over unread: a newer copy is taken first
+        const g = await fetchRemote(t); if (g.error) return setStatus(g.error);
+        if (g.doc && (g.doc.at || 0) > (SRApp.config().syncAt || 0) && !take(g.doc).length) return upToDate(g.doc);
+      }
+      const cfg = SRApp.config(), at = Math.max(Date.now(), (cfg.syncAt || 0) + 1), doc = { v: 1, at, device: device(), settings: {} };
+      for (const k of SYNCED) if (cfg[k] !== undefined) doc.settings[k] = cfg[k];
       const body = JSON.stringify({ message: 'Settings from the ' + doc.device, content: b64e(JSON.stringify(doc, null, 1)), ...(sha ? { sha } : {}) });
       const r = await SRApp.request('PUT', API, headers(t), body);
       if (r.status === 200 || r.status === 201) {
         sha = JSON.parse(r.body).content.sha;
-        const c = SRApp.config(); c.syncAt = at; delete c.syncDirty; SRApp.saveConfig(c);
+        const c = SRApp.config(); c.syncAt = at; c.syncSeen = marks(doc.settings); delete c.syncDirty; SRApp.saveConfig(c);
         return setStatus(`Synced at ${hhmm(at)}: this ${doc.device}'s settings are the latest.`);
       }
-      if (r.status === 409 || r.status === 422) { sha = null; continue; } // changed meanwhile: take the new version id and write again
+      if (r.status === 409 || r.status === 422) { sha = null; continue; } // changed meanwhile: read it, then write again
       return setStatus(why(r));
     }
     setStatus('Could not write to GitHub; it will try again.');
   }
 
-  // read the other device's latest settings; this device's unsent changes win when they are newer
+  // read the other device's latest settings; what was changed here and not sent yet goes up on top of them
   async function pull() {
     const t = token();
     if (!t) return showStatus();
     lastPull = Date.now();
     const got = await fetchRemote(t);
     if (got.error) return setStatus(got.error);
-    const cfg = SRApp.config();
-    if (got.none || (cfg.syncDirty && (!got.doc || cfg.syncDirty > (got.doc.at || 0)))) return pushNow(t);
-    const doc = got.doc;
-    if ((doc.at || 0) > (cfg.syncAt || 0)) apply(doc);
-    const who = ['phone', 'Mac', 'iPhone'].includes(doc.device) ? 'the ' + doc.device : doc.device || 'the other device';
-    setStatus(`Synced at ${hhmm(Date.now())}: last change from ${who}, ${new Date(doc.at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })}.`);
+    const doc = got.doc, cfg = SRApp.config();
+    if (got.none || !doc) return pushNow(t);
+    if ((doc.at || 0) > (cfg.syncAt || 0)) { if (take(doc).length) return pushNow(t); }
+    else if (cfg.syncDirty) return pushNow(t);
+    else if (!cfg.syncSeen && doc.at === cfg.syncAt) { cfg.syncSeen = marks(doc.settings || {}); SRApp.saveConfig(cfg); }
+    upToDate(doc);
   }
   const once = (fn) => () => { if (!busy) busy = fn().catch((e) => setStatus('Sync failed: ' + (e && e.message ? e.message : e))).finally(() => { busy = null; }); return busy; };
   const pullOnce = once(pull);
@@ -89,7 +103,7 @@
     const t = token();
     if (!t) { setStatus(''); return; }
     const cfg = SRApp.config();
-    if (t !== String(prevToken || '').replace(/\s+/g, '')) { sha = null; cfg.syncAt = 0; delete cfg.syncDirty; SRApp.saveConfig(cfg); pullOnce(); return; }
+    if (t !== String(prevToken || '').replace(/\s+/g, '')) { sha = null; cfg.syncAt = 0; delete cfg.syncDirty; delete cfg.syncSeen; SRApp.saveConfig(cfg); pullOnce(); return; }
     cfg.syncDirty = Date.now(); SRApp.saveConfig(cfg);
     once(() => pushNow(t))();
   }
