@@ -13,7 +13,8 @@
   const hhmm = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   let sha = null, busy = null, status = '', lastPull = 0, pushTimer = null;
 
-  function setStatus(s) { status = s; showStatus(); }
+  let okAt = 0;   // when GitHub last answered as it should (the assistant's watchdog)
+  function setStatus(s) { status = s; if (/^Synced/.test(s)) okAt = Date.now(); showStatus(); }
   function showStatus() { const e = $('sync-status'); if (e) e.textContent = token() ? status : 'Not set up: holdings are kept on this device only.'; }
   function why(r) {
     if (r.status === -1) return 'This version of the app cannot sync: install the latest one.';
@@ -133,11 +134,12 @@
     const j = JSON.parse(r.body);
     return j && typeof j.content === 'string' && j.encoding === 'base64' && j.sha ? JSON.parse(b64d(j.content)) : j;   // the usual answer, if the raw form was not given
   }
-  // the one file the app writes besides the settings: the paper portfolios made in the app (lab/custom.json; the labs on the VM read it
+  // the files the app writes besides the settings: a device's health when something stays broken (health/<device>.json, watch.js: technical words
+  // only), and the paper portfolios made in the app (lab/custom.json; the labs on the VM read it
   // when they start, and a change there restarts them). Only on a device with the owner's sync key.
   async function putFile(name, obj, message) {
     const t = token(); if (!t) return { ok: false, why: 'Only on a device with your GitHub sync key.' };
-    if (name !== 'lab/custom.json') return { ok: false, why: 'Not a file the app writes.' };
+    if (name !== 'lab/custom.json' && !/^health\/(phone|mac|iphone)\.json$/.test(name)) return { ok: false, why: 'Not a file the app writes.' };
     const url = API.replace(/settings\.json$/, name), g = await SRApp.request('GET', url + '?t=' + Date.now(), headers(t));
     let s0 = null; if (g.status === 200) { try { s0 = JSON.parse(g.body).sha || null; } catch (e) { s0 = null; } } else if (g.status !== 404) return { ok: false, why: why(g) };
     const body = JSON.stringify({ message: (message || 'Paper portfolios') + ' [skip ci]', content: b64e(JSON.stringify(obj, null, 1) + '\n'), ...(s0 ? { sha: s0 } : {}) });
@@ -145,7 +147,8 @@
     return r.status === 200 || r.status === 201 ? { ok: true } : { ok: false, why: why(r) };
   }
   const canWrite = () => !!token();
-  window.SRSync = { pull: pullOnce, afterSave, pushSoon, showStatus, getFile, readFile: getFile, putFile, canWrite };   // readFile: the reader itself, also where a check stands in for getFile
+  const info = () => ({ on: !!token(), at: okAt || null, err: !status || /^Synced/.test(status) ? '' : status });
+  window.SRSync = { pull: pullOnce, afterSave, pushSoon, showStatus, getFile, readFile: getFile, putFile, canWrite, info };   // readFile: the reader itself, also where a check stands in for getFile
   // when the app opens, when you come back to it, and every 5 minutes while it is open
   setTimeout(pullOnce, 1500);
   setInterval(() => { if (!document.hidden) pullOnce(); }, 5 * 60 * 1000);
