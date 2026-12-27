@@ -23,6 +23,8 @@
   const keepUi = () => { try { localStorage.setItem('sr.pfChart', JSON.stringify({ tf: ui.tf, style: ui.style, bench: ui.bench, ndx: ui.ndx })); } catch (e) { /* not kept */ } };
   // the account's value between two readings of eToro (every 5 s), moved with each price eToro pushes for the open positions: minute by minute extremes kept in memory
   const liveMin = new Map(); let liveA = null, liveOff = null;
+  // a lone bad reading of the account (its value off by more than a fifth from both neighbours, which agree within 5%) is left out
+  const loneOut = (C) => C.filter((p, i) => { const a = C[i - 1], b = C[i + 1]; if (!a || !b) return true; const ra = p[1] / a[1] - 1, rb = p[1] / b[1] - 1; return !(Math.abs(ra) > 0.2 && Math.abs(rb) > 0.2 && ra * rb > 0 && Math.abs(a[1] / b[1] - 1) < 0.05); });
 
   // ---- what eToro says of the open positions' assets, read once every 5 minutes: the day's change with the price it was read at
   //      (which gives the last close), the sector and the exchange ----
@@ -149,6 +151,7 @@
     for (const p of (L.curve || [])) m.set(Math.floor(p[0] / 60e3), [p[1], p[2], p[3], 1]); if (D) m.set(Math.floor(Date.now() / 60e3), [Math.round(out.value * 100) / 100, 0, 0, 1]);
     for (const [k, x] of liveMin) { const o = m.get(k); m.set(k, [o && k === Math.floor(Date.now() / 60e3) ? o[0] : x.last, Math.max(x.hi, o && o[1] > 0 ? o[1] : 0), Math.min(x.lo, o && o[2] > 0 ? o[2] : Infinity), 1]); }
     out.curve = [...m.entries()].sort((a, b) => a[0] - b[0]).map(([k, v]) => [k * 60e3, v[0], 0, v[1], v[2], v[3]]).filter((p) => p[1] > 0);
+    out.curve = loneOut(out.curve);   // build 198: one bad reading of eToro (23 Dec 2026, 23:30 UTC, about half the account) drew a fall of half and a worst fall to match
     const C = out.curve, base = out.start || (C.length ? C[0][1] : null), last = C.length ? C[C.length - 1][1] : out.value;
     const at = (ms) => { let v = null; for (const p of C) { if (p[0] <= ms) v = p[1]; else break; } return v; }, mid = new Date(); mid.setHours(0, 0, 0, 0);
     let peak = base || 0, dd = 0; for (const p of C) { if (p[1] > peak) peak = p[1]; if (peak > 0) dd = Math.min(dd, p[1] / peak - 1); }
@@ -842,7 +845,7 @@
   live('trade', overview); live('tradepos', positions); live('tradehist', history); live('tradelog', programLog); live('tradereview', review); live('tradeprog', progress);
   // for the morning brief on Today: the demo account in a few figures (worked out at most every 10 seconds)
   let briefMemo = null;
-  window.SRTrade = { brief() {
+  window.SRTrade = { loneOut, brief() {
     if (briefMemo && Date.now() - briefMemo.at < 10000) return briefMemo.b;
     let b = null; try { const M = calc(), day0 = Date.now() - 864e5;
       const program = (p) => p.t && p.arm !== 'hand';
