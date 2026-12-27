@@ -77,18 +77,18 @@
     opt = opt || {};
     const sec = frame.sec, offset = sec === 604800 ? 4 * 86400 : 0;   // weekly candles start on Sunday
     const bucket = (t) => Math.floor((t + offset) / sec);
-    const valid = (x) => Number.isFinite(x) && x > 0;
+    const valid = (x) => Number.isFinite(x) && x > 0, validB = opt.any ? Number.isFinite : valid;   // any: a series that can be below zero (the yield curve), drawn at its own level only
     // Update each asset only in its quote's interval; a missing shared interval stays empty.
     primary = quoteBars(primary, latest && latest.a, frame);
     other = quoteBars(other, latest && latest.b, frame);
-    const closes = new Map(other.filter((b) => valid(b.close)).map((b) => [bucket(b.time), b]));
+    const closes = new Map(other.filter((b) => validB(b.close)).map((b) => [bucket(b.time), b]));
     const matches = primary.map((b) => { const o = closes.get(bucket(b.time)); return { time: b.time, a: b.close, b: o ? o.close : undefined, y: b.src === 'y' || (!!o && o.src === 'y') }; });
-    const start = matches.findIndex((x) => valid(x.a) && valid(x.b));
+    const start = matches.findIndex((x) => valid(x.a) && validB(x.b));
     if (start < 0) return null;
     const base = matches[start];
     let last = null, count = 0;
     const points = matches.slice(start).map(({ time, a, b, y: old }) => {
-      if (!valid(a) || !valid(b)) return { time };
+      if (!valid(a) || !validB(b)) return { time };
       const x = a / base.a, y = b / base.b;
       last = { time, a: (x - 1) * 100, b: (y - 1) * 100, ratio: (x / y - 1) * 100, r: opt.real > 0 ? a * opt.real / b : a / b, lv: b, ac: a, bc: b, y: old };
       count++;
@@ -314,6 +314,7 @@
     }
     const line = (color, w, pane) => chart.addSeries(LW().LineSeries, { color, lineWidth: w || 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }, pane || 0);
     const S = {}; // indicator series
+    let capeOf = null;   // the US market's Shiller P/E at a moment (cape.js), or null: not drawn
     const scale = chart.timeScale(), datesUTC = () => frame.sec >= 86400;
     let settleTimer = null, rangeFrame = null, compareDataShown = null, compareBaseShown = null, compareBase = null, rsData = null;
     const rangeDate = (t) => fmt(datesUTC() ? 'range-day' : 'range-time', datesUTC()
@@ -1098,7 +1099,7 @@
       const parts = [`O ${fmtP(b.open)}`, `H ${fmtP(b.high)}`, `L ${fmtP(b.low)}`, `C ${fmtP(b.close)}`];
       const prevBar = bars[Math.max(0, bars.findIndex((x) => x.time === p.time) - 1)];
       if (prevBar) parts.push(`${b.close >= prevBar.close ? '+' : ''}${((b.close / prevBar.close - 1) * 100).toFixed(2)}%`);
-      for (const [k, s] of Object.entries(S)) { const v = p.seriesData.get(s); if (v && v.value != null && !k.startsWith('comp') && !k.startsWith('bb') && !k.startsWith('macd')) parts.push(`${k.toUpperCase().replace('MA', 'MA ')} ${k === 'rsi' ? v.value.toFixed(1) : fmtP(v.value)}`); }
+      for (const [k, s] of Object.entries(S)) { const v = p.seriesData.get(s); if (v && v.value != null && !k.startsWith('comp') && !k.startsWith('bb') && !k.startsWith('macd')) parts.push(k === 'cape' ? `US Shiller P/E ${v.value.toFixed(1)}` : `${k.toUpperCase().replace('MA', 'MA ')} ${k === 'rsi' ? v.value.toFixed(1) : fmtP(v.value)}`); }
       if (comparison) for (const [k, label] of Object.entries(compareLabels(comparison))) {
         const v = S[k] && p.seriesData.get(S[k]); if (v && v.value != null) parts.push(label + ' ' + (k === 'compRaw' ? compareNum(v.value, comparison.rawUnit) : k === 'compLevel' ? compareNum(v.value, comparison.unit) : k === 'compB' ? (compareBase && compareBase.ac ? comparePct((v.value / compareBase.ac - 1) * 100) : '') : comparePct(v.value)));
       }
@@ -1150,6 +1151,15 @@
         if (d) {
           rsData = d;
           S.rs = chart.addSeries(LW().LineSeries, { color: dark() ? 'rgba(200,200,200,0.75)' : 'rgba(90,90,90,0.75)', lineWidth: 1.4, lineStyle: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, title: '', priceFormat: pf() }, 0);
+        }
+      }
+      // build 199: the US market's Shiller P/E (cape.js), a thin line on a scale of its own that never makes a small move look large
+      if (capeOf && frame.sec >= 86400) {
+        const v = t.map((x) => capeOf(Math.min(Date.now(), (x + (frame.month ? 30 * 86400 : frame.sec)) * 1000)));
+        if (v.some((x) => x != null)) {
+          S.cape = chart.addSeries(LW().LineSeries, { color: dark() ? '#E3B341' : '#9A6700', lineWidth: 1.5, priceScaleId: 'cape', priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
+            autoscaleInfoProvider: (base) => { const r = base(); if (!r || !r.priceRange) return r; const { minValue: a, maxValue: b } = r.priceRange, m = (a + b) / 2, h = Math.max((b - a) / 2, m * 0.25); return { priceRange: { minValue: m - h, maxValue: m + h } }; } }, 0);
+          chart.priceScale('cape').applyOptions({ scaleMargins: { top: 0.12, bottom: 0.26 }, visible: false }); put(S.cape, v);
         }
       }
       if (comparison) {
@@ -1213,6 +1223,7 @@ slot, fit: () => { sizeMain(); }, note: (t) => { noteEl.textContent = t || ''; }
       view: () => view,
       setTrades(x) { marks = Array.isArray(x) ? x : []; redraw(); },
       setMine(x) { mine = Array.isArray(x) ? x : []; bMine.hidden = !mine.length; root.dataset.mine = String(mine.length); redraw(); },
+      setCape(f) { if (f === capeOf) return; capeOf = f; if (bars.length) applyIndicators(); },
       setBench(b) { if (b === bench) return; bench = Array.isArray(b) ? b : []; if (bars.length) applyIndicators(); },
       overlay: ovl, rangeExtra,
       lead(e) { tools.insertBefore(e, bClose.nextSibling); sizeMain(); },   // build 183: the page's time frame button, first in the row

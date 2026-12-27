@@ -20,6 +20,8 @@
     GDP: { short: 'GDP', label: 'US GDP', unit: 'T$', div: 1000, words: ['gdp', 'economy'] },
     US10Y: { short: '10-year yield', label: 'US 10-year yield', unit: '%', div: 1, rate: true, words: ['10y', '10-year', 'yield', 'treasury', 'bond', 'rates'] },
     FFR: { short: 'Fed funds', label: 'Fed funds rate', unit: '%', div: 1, rate: true, words: ['fed funds', 'ffr', 'interest', 'rate', 'rates'] },
+    CURVE: { short: 'Yield curve', label: 'US yield curve (10-year minus 2-year)', unit: '%', div: 1, rate: true, words: ['yield curve', 'curve', 'inversion', '10y2y'] },
+    HY: { short: 'Credit stress', label: 'US credit stress (extra yield of junk bonds)', unit: '%', div: 1, rate: true, words: ['credit', 'stress', 'spread', 'junk', 'leverage'] },
   };
   // build 179 (Matteo, 6 Dec 2026: "Show also liquidation maps for crypto assets"): the coins' estimated liquidation maps (sync repo
   // liq.js, branch liq, every two hours): the list read once in 20 minutes, a coin's map when its chart opens. Not on phones without
@@ -544,7 +546,8 @@
     const qBox = quick.appendChild(el('div', 'av-qchart'));
     const qBtns = quick.appendChild(el('div', 'av-qr'));
     for (const r of QR) { const b = qBtns.appendChild(el('button', r === qr ? 'is-on' : '', r.k)); b.type = 'button'; b.setAttribute('aria-pressed', String(r === qr)); b.addEventListener('click', () => { qr = r; lsSet('sr.qrange', r.k); for (const x of qBtns.children) { x.classList.toggle('is-on', x === b); x.setAttribute('aria-pressed', String(x === b)); } qLoad(); }); }
-    const qMore = quick.appendChild(el('button', 'av-qmore', 'Candles and tools ›')); qMore.type = 'button';
+    const qRow = quick.appendChild(el('div', 'av-qrow')), qMore = qRow.appendChild(el('button', 'av-qmore', 'Candles and tools ›')); qMore.type = 'button';
+    const capeQ = window.SRCape ? qRow.appendChild(window.SRCape.chip()) : null, capeC = window.SRCape ? window.SRCape.chip(true) : null;   // build 199: the US market's Shiller P/E on both charts
     const qBack = el('button', 'av-qmore av-qback', '‹ Simple price chart'); qBack.type = 'button'; wrap.insertBefore(qBack, frames);
     function setMode(m) { mode = m; lsSet('sr.avMode', m); page.classList.toggle('is-quick', m === 'quick'); quick.hidden = m !== 'quick'; qBack.hidden = m === 'quick'; if (m === 'quick') qLoad(); else { if (chFit) chFit(); if (ch.fit) ch.fit(); } }
     qMore.addEventListener('click', () => setMode('detail')); qBack.addEventListener('click', () => setMode('quick'));
@@ -604,7 +607,12 @@
       const when = (t) => new Date(t).toLocaleString('en-GB', intraday ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', year: 'numeric' });
       const pill = (i, v, below) => { const tx = Math.max(30, Math.min(W - 30, x(i))); return `<g class="av-qpill"><rect x="${tx - 34}" y="${below ? y(v) + 6 : y(v) - 22}" width="68" height="16" rx="8"/><text x="${tx}" y="${below ? y(v) + 18 : y(v) - 10}" text-anchor="middle">${fmtP(v)}</text></g>`; };
       const baseY = base >= lo && base <= hi ? `<line class="av-qbase" x1="0" x2="${W}" y1="${y(base).toFixed(1)}" y2="${y(base).toFixed(1)}"/>` : '';
-      qBox.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${inst.symbol} price ${r.k}"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity="0.22"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>${baseY}<path d="${line}L${x(n - 1).toFixed(1)},${H}L${x(0).toFixed(1)},${H}Z" fill="url(#${gid})"/><path d="${line}" fill="none" stroke="${col}" stroke-width="1.8" stroke-linejoin="round"/>${pill(iHi, hi, false)}${pill(iLo, lo, true)}<g class="av-qcross" visibility="hidden"><line y1="0" y2="${H}"/><circle r="4" fill="${col}"/></g></svg>`;
+      // the market's Shiller P/E over the same days, from three months up (it is a monthly figure), on a scale of its own: a small move stays small
+      let capePath = ''; if (window.SRCape && window.SRCape.on() && pts[n - 1].t - pts[0].t > 80 * 864e5) {
+        const c = pts.map((p) => window.SRCape.at(p.t)), k = c.filter((v) => v != null); if (k.length > 1) { const a = Math.min(...k), b = Math.max(...k), m = (a + b) / 2, h = Math.max((b - a) / 2, m * 0.25), yc = (v) => padT + (m + h - v) / (2 * h) * (H - padT - padB); let pen = false;
+          capePath = `<path class="cp-q" d="${c.map((v, i) => { if (v == null) { pen = false; return ''; } const z = `${pen ? 'L' : 'M'}${x(i).toFixed(1)},${yc(v).toFixed(1)}`; pen = true; return z; }).join('')}"/>`; } }
+      qBox.dataset.cape = capePath ? '1' : '';
+      qBox.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${inst.symbol} price ${r.k}"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity="0.22"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>${baseY}${capePath}<path d="${line}L${x(n - 1).toFixed(1)},${H}L${x(0).toFixed(1)},${H}Z" fill="url(#${gid})"/><path d="${line}" fill="none" stroke="${col}" stroke-width="1.8" stroke-linejoin="round"/>${pill(iHi, hi, false)}${pill(iLo, lo, true)}<g class="av-qcross" visibility="hidden"><line y1="0" y2="${H}"/><circle r="4" fill="${col}"/></g></svg>`;
       const d = lastV - base, since = r.k === 'Max' ? `since ${new Date(pts[0].t).getFullYear()}` : r.say;
       const head = (v, i) => { const dd = v - base; if (i == null && r.day) { qHead.replaceChildren(el('span', 'av-qwhen', `Range today ${fmtP(lo)} – ${fmtP(hi)}`)); return; }   // today's change is already beside the price
         qHead.replaceChildren(el('b', 'av-qchg ' + (dd >= 0 ? 'up' : 'down'), `${dd >= 0 ? '+' : '−'}${fmtP(Math.abs(dd))} (${fmtPct(v / base - 1)})`), el('span', 'av-qwhen', i == null ? ' ' + since : ` ${fmtP(v)} · ${when(pts[i].t)}`)); };
@@ -697,7 +705,8 @@
       if (on) { ch.slot.replaceChildren(fullTitle, frames, verdictEl); frames.hidden = false; } else { wrap.insertBefore(frames, box); frames.hidden = true; frameBtn.setAttribute('aria-expanded', 'false'); placeVerdict(); } };
     // Keep the plot high on both phone and desktop; only its height depends on the phone layout.
     const phone = () => !opts.embed && !page.classList.contains('is-wide') && window.innerWidth < 700 && !!page.closest('.sheet');
-    function placeVerdict() { const ov = ch.overlay; if (ov && miniEl.parentNode !== ov) ov.insertBefore(miniEl, ov.querySelector('.ch-liqkey'));   /* build 183: the signal is a chip on the chart */ if (ch.isFull && ch.isFull()) return;
+    const ovRow = el('div', 'ch-ovr');   // the chart's own buttons, side by side where they fit
+    function placeVerdict() { const ov = ch.overlay; if (ov && miniEl.parentNode !== ovRow) { ov.insertBefore(ovRow, ov.querySelector('.ch-liqkey')); ovRow.appendChild(miniEl); if (capeC) ovRow.appendChild(capeC); }   /* build 183: the signal is a chip on the chart */ if (ch.isFull && ch.isFull()) return;
       // the signal's card: under the chart on a wide page; on a phone the first of the parts, under their tabs, so the tabs follow the chart (build 183)
       if (page.classList.contains('is-wide') || opts.embed) { if (box.nextSibling !== verdictEl) wrap.insertBefore(verdictEl, box.nextSibling); } else if (side.firstChild !== verdictEl) side.prepend(verdictEl); }
     const phoneH = () => { const m = box.querySelector('.ch-main'), S = page.closest('.sheet'), head = S && S.querySelector('.search-head'); if (!m) return 0;
@@ -766,7 +775,7 @@
       if (comparePanel.hidden || !compareAsset || !compareRows || compareFrame !== frame) return;
       const M = compareAsset.macro ? MACRO[compareAsset.macro] : null;
       let other, opt = {};
-      if (M) { other = SRChart.seriesBars(compareRows, bars, frame); if (M.real) opt.real = compareRows.last; }
+      if (M) { other = SRChart.seriesBars(compareRows, bars, frame); if (M.real) opt.real = compareRows.last; if (M.rate) opt.any = true; }
       else other = compareRows = SRChart.quoteBars(compareRows, quotes.get(compareAsset.id), frame);
       const data = SRChart.comparePrices(bars, other, frame, { a: quotes.get(inst.id) }, opt);
       if (!data) { clearComparison(); setCompareStatus(M ? `No ${M.label} for these candles.` : 'Not enough shared candles for this time frame.'); return; }
@@ -776,7 +785,7 @@
       compareKey = key;
       // Ratio's unit and words: a price ÷ CPI is the price in today's dollars; ÷ an amount in trillions, points per trillion
       const rawTitle = M && M.real ? `${a} in ${compareRows.lastWhen} dollars` : `${a} ÷ ${M ? M.short : b}`, rawLine = M && M.real ? `${a} in ${compareRows.lastWhen} $` : rawTitle, rawUnit = M && M.real ? '$' : '';
-      compareReady = { a, b: M ? M.label : b, bs: M ? M.short : b, mode, data, unit: M ? M.unit : '', rawTitle, rawLine, rawUnit, macro: M ? compareRows : null };
+      compareReady = { a, b: M ? M.label : b, bs: M ? M.short : b, mode, data, unit: M ? M.unit : '', rawTitle, rawLine, rawUnit, rate: !!(M && M.rate), macro: M ? compareRows : null };
       ch.setComparison(compareReady);
     }
     // build 182 (Matteo, 6 Dec 2026: "I also cannot read completely the sentence up...and that's uselessly verbose. Just allow extra
@@ -803,7 +812,7 @@
       if (mode === 'raw' || mode === 'level') {   // build 178: the line as it is, not from a start
         const f = mode === 'raw' ? 'r' : 'lv', unit = mode === 'raw' ? compareReady.rawUnit : compareReady.unit, ch0 = lastP[f] / first[f] - 1;
         summary.appendChild(el('b', 'ch-compare-b', `${mode === 'raw' ? compareReady.rawTitle : bs} ${N(lastP[f], unit)}`));
-        summary.appendChild(el('span', 'ch-compare-ch', pctShort(ch0 * 100)));
+        { const dv = lastP[f] - first[f]; summary.appendChild(el('span', 'ch-compare-ch', compareReady.rate ? `${dv < 0 ? '−' : '+'}${Math.abs(dv).toFixed(2)} points` : pctShort(ch0 * 100))); }
         said = `${N(first[f], unit)} on ${compareDate(first.time)}.`;
         how = (mode === 'level' ? `The orange line: ${b} at its own level`
           : compareReady.macro && compareReady.macro.real ? `The orange line: ${a}'s price in dollars of ${compareReady.macro.lastWhen}: each candle × (CPI of ${compareReady.macro.lastWhen} ÷ CPI of its month), so inflation is taken out`
@@ -1392,12 +1401,14 @@
       if (drawErr) failed('The chart could not be drawn (' + drawErr + '). Tell me this message.', false);
       try { liveCandle(); header(); facts(); } catch (e) { if (window.console) console.error(e); }
     }
-    const tick = () => { if (dead) return; liveCandle(); renderComparison(); header(); facts(); if (mode === 'quick' && qHover == null && Date.now() - qAt > 2000) qDraw(); };
+    const capeSync = () => { if (!window.SRCape || dead) return; capeQ.sync(); capeC.sync(); ch.setCape(window.SRCape.on() ? window.SRCape.at : null); };
+    const capeOff = window.SRCape ? window.SRCape.onChange(() => { capeSync(); if (mode === 'quick') qDraw(); }) : null; if (window.SRCape) { want(who + '-cape', [window.SRCape.SPX]); capeSync(); }
+    const tick = () => { if (dead) return; if (capeQ) { capeQ.sync(); capeC.sync(); } liveCandle(); renderComparison(); header(); facts(); if (mode === 'quick' && qHover == null && Date.now() - qAt > 2000) qDraw(); };
     ticks.add(tick);
     want(who, [inst.id]);
     setMode(mode);
     load(true);
-    const api = { id: inst.id, timing: () => lastLoad, back: () => { if (ch.back()) return true; if (comparePanel.hidden) return false; setCompareOpen(false); return true; }, destroy() { dead = true; if (obk) obk.destroy(); if (pageRO) pageRO.disconnect(); clearTimeout(compareTimer); ticks.delete(tick); want(who, []); want(compareWho, []); if (studyLive) want('fairref-' + inst.id, []); views.delete(api); ch.destroy(); } };
+    const api = { id: inst.id, timing: () => lastLoad, back: () => { if (ch.back()) return true; if (comparePanel.hidden) return false; setCompareOpen(false); return true; }, destroy() { dead = true; if (capeOff) { capeOff(); want(who + '-cape', []); } if (obk) obk.destroy(); if (pageRO) pageRO.disconnect(); clearTimeout(compareTimer); ticks.delete(tick); want(who, []); want(compareWho, []); if (studyLive) want('fairref-' + inst.id, []); views.delete(api); ch.destroy(); } };
     views.add(api);
     return api;
   }

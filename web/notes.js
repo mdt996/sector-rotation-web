@@ -1,2 +1,2 @@
 // What changed in this build of the screens (shown once after an update).
-window.SR_NOTES = {"build": 198, "text": "Demo chart: one bad reading of the account (23 Dec) no longer draws a fall of half its value."};
+window.SR_NOTES = {"build": 199, "text": "Every chart shows the US market's Shiller P/E: a tap says what it means. Compare: yield curve and credit stress."};
