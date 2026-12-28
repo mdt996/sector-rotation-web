@@ -15,7 +15,7 @@
   // ---- the sheets that can be opened again: what to remember of each, and how it opens. A sheet that is not here is waited for ----
   const H = () => (window.SRGuide ? window.SRGuide.holdings() : []);
   const SHEETS = {
-    'vi-sheet': { get: () => window.SRVi.state(), set: (s) => window.SRVi.load().then(() => window.SRVi.open(s.date, s.seg)) },
+    'vi-sheet': { get: () => window.SRVi.state(), set: (s) => window.SRVi.load().then(() => { window.SRVi.open(s.date, s.seg); if (s.open) window.SRVi.point(s.open); }) },
     'cp-sheet': { get: () => window.SRCape.last(), set: (s) => window.SRCape.open(s && s.id ? s : null) },
     'as-sheet': { get: () => ({}), set: () => window.SRAssist.open() },
     'bt-sheet': { get: () => ({}), set: () => window.SRBets.open(H()) },

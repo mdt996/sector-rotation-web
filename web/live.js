@@ -489,7 +489,7 @@
       for (const [t, e] of parts) {
         const b = jump.appendChild(el('button', '', t)); b.type = 'button';
         if (!all) { b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(t === cur)); }
-        b.addEventListener('click', () => { if (!all) { avPartNow = t; drawJump(); } (all ? e : jump).scrollIntoView({ block: 'start', behavior: all ? 'smooth' : 'auto' }); });
+        b.addEventListener('click', () => { if (!all) { avPartNow = t; partHis = null; drawJump(); } (all ? e : jump).scrollIntoView({ block: 'start', behavior: all ? 'smooth' : 'auto' }); });
       }
     };
     for (const ms of [1200, 3000, 7000, 15000]) setTimeout(drawJump, ms);
@@ -1494,10 +1494,11 @@
   function peekOff() { if (!peek) return false; peek = false; $('search-results').hidden = true; $('search-detail').hidden = false; want('search', []); return true; }
   let direct = false; // an asset opened from Today, Portfolio or Markets: Back closes the sheet
   function back() { if (peekOff()) { $('search-q').value = ''; return true; } for (const v of views) if (v.back()) return true; for (const f of backs) { try { if (f()) return true; } catch (e) { /* the next one */ } } if (sheet().hidden) return false; if (!$('search-detail').hidden) { if (direct) { direct = false; close(); } else closeDetail(); } else close(); return true; }
-  function openAsset(inst) { if (window.SRUse) { window.SRUse.hit('Asset page', 'screen', 'Asset page'); setTimeout(window.SRUse.scan, 5000); } direct = true; sheet().hidden = false; document.body.classList.add('sheet-open'); openDetail(inst); try { sheet().scrollTop = 0; $('search-detail').scrollTop = 0; } catch (e) { /* not scrollable */ } }   // the page opens at its top: the name, the price and the chart
+  let partHis = null;   // build 206: the part he had chosen, kept while Jarvis shows another; the next asset he opens himself has his again
+  function openAsset(inst, look) { if (look !== 'look' && partHis != null) { avPartNow = partHis; partHis = null; } if (window.SRUse) { window.SRUse.hit('Asset page', 'screen', 'Asset page'); setTimeout(window.SRUse.scan, 5000); } direct = true; sheet().hidden = false; document.body.classList.add('sheet-open'); openDetail(inst); try { sheet().scrollTop = 0; $('search-detail').scrollTop = 0; } catch (e) { /* not scrollable */ } }   // the page opens at its top: the name, the price and the chart
   // build 205: what the search sheet shows (an asset's page, or the search itself), and an asset opened as it was
   function place() { if (!sheet() || sheet().hidden) return null; const D = $('search-detail'); return view && !D.hidden ? Object.assign(view.state(), { inst: shownInst, sy: Math.round(sheet().scrollTop), dy: Math.round(D.scrollTop), direct }) : { inst: null }; }
-  function show(o) { openAsset(o.inst); direct = o.direct !== false; view.set(o); }
+  function show(o) { if (o.look && partHis == null) partHis = avPartNow; openAsset(o.inst, o.look ? 'look' : ''); direct = o.direct !== false; view.set(o); }
   let shownInst = null;
   function openDetail(r) {
     peek = false; shownInst = { id: r.id, symbol: r.symbol, name: r.name || '', exchange: r.exchange || '', type: r.type };

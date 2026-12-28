@@ -55,7 +55,10 @@
   }
   function pick(T) { for (const b of T.children) { const on = b.dataset.k === seg; b.classList.toggle('is-on', on); b.setAttribute('aria-selected', String(on)); } body.replaceChildren(); (seg === 'ideas' ? ideas : seg === 'market' ? market : seg === 'learn' ? learn : videos)(body, shown); }
   // a row that opens on a tap
-  function row(box, cls) { const d = box.appendChild(el('details', 'vi-r ' + (cls || ''))), s = d.appendChild(el('summary')); return { d, s, in: d.appendChild(el('div', 'vi-in')) }; }
+  function row(box, cls, k) { const d = box.appendChild(el('details', 'vi-r ' + (cls || ''))), s = d.appendChild(el('summary')); d.dataset.k = k || ''; return { d, s, in: d.appendChild(el('div', 'vi-in')) }; }
+  // build 206: the longer explanation of an idea or a market, one tap deeper: his view first, then what speaks against it and what he did not say
+  const DEEP = [['sees', 'What he sees'], ['means', 'What it means'], ['doubt', 'A doubt'], ['missing', 'What he did not say']];
+  function deeper(box, x) { const L = x.deep ? DEEP.filter(([k]) => x.deep[k]) : []; if (!L.length) return; const d = box.appendChild(el('details', 'vi-deep')); d.appendChild(el('summary', '', 'Go deeper')); for (const [k, t] of L) { const s = d.appendChild(el('section')); s.appendChild(el('h4', '', t)); s.appendChild(el('p', '', x.deep[k])); } }
   const link = (u) => { if (window.Native && window.Native.openExternal) window.Native.openExternal(u); else window.open(u, '_blank', 'noopener'); };
   const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
   function links(box, x) {
@@ -65,14 +68,21 @@
   function ideas(box, E) {
     const H = held(), W = { in: 0, plan: 1, watch: 2, closed: 3 }, L = [...E.ideas].sort((a, b) => (H.has(+b.id) - H.has(+a.id)) || (/Gareth/.test(b.who) - /Gareth/.test(a.who)) || W[a.state] - W[b.state]);
     for (const x of L) {
-      const r = row(box, 'vi-i'), g = window.SRLogo ? window.SRLogo.logo(+x.id || 0, x.sym, 36) : null; if (g) r.s.appendChild(g);
-      const a = r.s.appendChild(el('div', 'vi-ia')), t = a.appendChild(el('div', 'vi-it')); t.appendChild(el('b', '', x.sym)); t.appendChild(el('span', 'vi-side is-' + x.side, x.side === 'long' ? 'expects a rise' : x.side === 'short' ? 'expects a fall' : 'stays away')); if (H.has(+x.id)) t.appendChild(el('span', 'vi-mine', 'you hold it'));
-      a.appendChild(el('div', 'vi-w', `${x.who.split(' ')[0]} ${x.state === 'in' ? 'is in' + (x.entry ? ' from ' + span(x.entry) : '') : x.state === 'closed' ? 'got out' : x.entry ? (x.state === 'plan' ? 'would enter at ' : 'watches ') + span(x.entry) : x.state === 'plan' ? 'has a plan, no price given' : 'watches it'}`));
+      const r = row(box, 'vi-i', x.sym), g = window.SRLogo ? window.SRLogo.logo(+x.id || 0, x.sym, 36) : null; if (g) r.s.appendChild(g);
+      const a = r.s.appendChild(el('div', 'vi-ia')), t = a.appendChild(el('div', 'vi-it')); t.appendChild(el('b', '', x.sym)); t.appendChild(el('span', 'vi-side is-' + x.side, x.side === 'long' ? 'Long' : x.side === 'short' ? 'Short' : 'Stays away')); if (H.has(+x.id)) t.appendChild(el('span', 'vi-mine', 'you hold it'));
+      a.appendChild(el('div', 'vi-w', `${x.who.split(' ')[0]} ${does(x)}`));
       const v = r.s.appendChild(el('div', 'vi-live vi-v')), p0 = v.appendChild(el('b')), p1 = v.appendChild(el('span')); v.sync = () => { const p = price(x.id), s = stand(x, p); p0.textContent = p ? num(p) : '—'; p1.textContent = s.say; p1.className = s.k ? 'is-' + s.k : ''; }; v.sync();
       if (x.stop || (x.targets && x.targets.length)) r.in.appendChild(track(x));
       r.in.appendChild(el('p', '', x.why)); const q = r.in.appendChild(el('div', 'vi-kv')); for (const [k, z] of [['Target', x.targets && x.targets.length ? x.targets.map(num).join(', ') : 'none given'], ['Wrong if', x.wrong || (x.stop ? 'past ' + num(x.stop) : 'he does not say')], ['Time', x.horizon || 'not said'], ['Seen', x.seen === 'said' ? 'said, not on a chart' : 'on his chart']]) { const l = q.appendChild(el('div')); l.appendChild(el('span', '', k)); l.appendChild(el('b', '', z)); }
-      links(r.in, x);
+      deeper(r.in, x); links(r.in, x);
     }
+  }
+  // what he does about it, long or short in so many words (28 Dec 2026, Matteo: "when you say would enter: do you mean in long or in short?")
+  function does(x) {
+    const L = x.side === 'long', S = x.side === 'short', at = x.entry ? ' at ' + span(x.entry) : '', act = L ? 'buy' : S ? 'go short' : 'enter';
+    if (x.state === 'closed') return 'got out'; if (x.state === 'in') return `is ${L ? 'long' : S ? 'short' : 'in'}${x.entry ? ' from ' + span(x.entry) : ''}`;
+    if (x.state === 'plan') return `would ${act}${at || ', no price given'}`;
+    return x.entry ? `watches ${span(x.entry)} to ${act}` : L ? 'watches it, expects a rise' : S ? 'watches it, expects a fall' : 'watches it';
   }
   const span = (e) => (e[0] === e[1] ? num(e[0]) : `${num(e[0])}–${num(e[1])}`);
   // their stop, entry and target on one line, with the live price as a dot
@@ -81,14 +91,14 @@
     w.sync = () => { const p = price(x.id), V = L.map((q) => q[1]).concat(p || []), lo = Math.min(...V), hi = Math.max(...V), at = (v) => (hi > lo ? 4 + 92 * (v - lo) / (hi - lo) : 50) + '%'; w.replaceChildren(el('i', 'vi-line')); let last = -99; for (const [k, v] of [...L].sort((a, b) => a[1] - b[1])) { const m = w.appendChild(el('span', 'vi-mk is-' + k)), z = parseFloat(at(v)); m.style.left = z + '%'; if (z - last > 15) { const s = m.appendChild(el('small', z < 12 ? 'is-l' : z > 88 ? 'is-r' : '', num(v))); s.dataset.k = k; last = z; } } if (p) { const d = w.appendChild(el('span', 'vi-now')); d.style.left = at(p); } }; w.sync(); return w;
   }
   function market(box, E) {
-    for (const x of E.market) { const r = row(box, 'vi-mr'); r.s.appendChild(arrow(x.view)); const a = r.s.appendChild(el('div', 'vi-ia')); a.appendChild(el('b', '', x.name)); a.appendChild(el('div', 'vi-w', x.say)); const v = r.s.appendChild(el('div', 'vi-live vi-v')), b = v.appendChild(el('b')); v.sync = () => { const p = price(x.id); b.textContent = p ? num(p) : ''; }; v.sync();
+    for (const x of E.market) { const r = row(box, 'vi-mr', x.sym || x.name); r.s.appendChild(arrow(x.view)); const a = r.s.appendChild(el('div', 'vi-ia')); a.appendChild(el('b', '', x.name)); a.appendChild(el('div', 'vi-w', x.say)); const v = r.s.appendChild(el('div', 'vi-live vi-v')), b = v.appendChild(el('b')); v.sync = () => { const p = price(x.id); b.textContent = p ? num(p) : ''; }; v.sync();
       const q = r.in.appendChild(el('div', 'vi-kv')), kv = (k, z) => { const l = q.appendChild(el('div')); l.appendChild(el('span', '', k)); l.appendChild(el('b', '', z)); }; kv('Who', `${x.who}, ${day(x.at || E.date)}`); for (const [k, n] of [['target', 'Target'], ['resistance', 'Ceiling'], ['support', 'Floor']]) if (x[k] && x[k].length) kv(n, x[k].map(num).join(', '));
-      for (const o of x.others || []) { const l = r.in.appendChild(el('p', 'vi-o')); l.appendChild(arrow(o.view)); l.appendChild(el('span', '', `${o.who.split(' ')[0]}: ${o.say}`)); } links(r.in, x); }
+      for (const o of x.others || []) { const l = r.in.appendChild(el('p', 'vi-o')); l.appendChild(arrow(o.view)); l.appendChild(el('span', '', `${o.who.split(' ')[0]}: ${o.say}`)); } deeper(r.in, x); links(r.in, x); }
   }
-  function learn(box, E) { for (const x of E.learn || []) { const r = row(box, 'vi-lr'); const a = r.s.appendChild(el('div', 'vi-ia')); a.appendChild(el('b', '', x.name)); a.appendChild(el('div', 'vi-w', x.say)); r.in.appendChild(el('p', '', x.more)); links(r.in, x); } }
+  function learn(box, E) { for (const x of E.learn || []) { const r = row(box, 'vi-lr', x.name); const a = r.s.appendChild(el('div', 'vi-ia')); a.appendChild(el('b', '', x.name)); a.appendChild(el('div', 'vi-w', x.say)); r.in.appendChild(el('p', '', x.more)); links(r.in, x); } }
   function videos(box, E) {
     if (!E.videos.length) box.appendChild(el('p', 'vi-w', 'No new video that day.'));
-    for (const v of E.videos) { const r = row(box, 'vi-vr'), n = NOTE[v.watched] || NOTE.notes, a = r.s.appendChild(el('div', 'vi-ia')); a.appendChild(el('b', '', v.title)); const w = a.appendChild(el('div', 'vi-w')); w.appendChild(el('i', 'vi-dot is-' + n[0])); w.appendChild(el('span', '', `${n[1]}${v.sec ? ', ' + Math.round(v.sec / 60) + ' min' : ''}`));
+    for (const v of E.videos) { const r = row(box, 'vi-vr', v.id), n = NOTE[v.watched] || NOTE.notes, a = r.s.appendChild(el('div', 'vi-ia')); a.appendChild(el('b', '', v.title)); const w = a.appendChild(el('div', 'vi-w')); w.appendChild(el('i', 'vi-dot is-' + n[0])); w.appendChild(el('span', '', `${n[1]}${v.sec ? ', ' + Math.round(v.sec / 60) + ' min' : ''}`));
       r.in.appendChild(el('p', '', v.gist)); const w2 = r.in.appendChild(el('div', 'vi-ls')), b = w2.appendChild(el('button', '', 'Open the video')); b.type = 'button'; b.addEventListener('click', () => link('https://www.youtube.com/watch?v=' + encodeURIComponent(v.id))); }
   }
   function foot(s, E) {
@@ -98,5 +108,9 @@
     const B = (D.before || []).filter((d) => d !== E.date).slice(0, 6), all = E === D ? B : [D.date, ...B]; if (!all.length) return; const w = s.appendChild(el('div', 'vi-days')); w.appendChild(el('span', '', E === D ? 'Earlier' : 'Other days'));
     for (const d of all) { const b = w.appendChild(el('button', '', day(d))); b.type = 'button'; b.addEventListener('click', async () => { if (d !== D.date && !days.has(d)) { b.disabled = true; const j = await window.SRSync.getFile(`vi/days/${d}.json`).catch(() => null); if (!b.isConnected) return; if (!good(j)) { b.textContent = 'not read'; return; } days.set(d, j); } open(d); }); }
   }
-  window.SRVi = { load, card, open, stand, state: () => ({ date: shown ? shown.date : null, seg }), data: () => D, _set: (d) => { D = good(d) ? d : null; at = Date.now(); } };
+  // build 206: one line of the open sheet, opened and brought into view: by its symbol or its name (door.js, place.js)
+  const ALSO = { SPX: 'S&P 500', SPY: 'S&P 500', SP500: 'S&P 500', SPX500: 'S&P 500', IXIC: 'NASDAQ COMPOSITE', NASDAQ: 'NASDAQ COMPOSITE', QQQ: 'NASDAQ COMPOSITE', NDX: 'NASDAQ COMPOSITE', XAU: 'GOLD', XAG: 'SILVER', WTI: 'OIL', BITCOIN: 'BTC', DXY: 'US DOLLAR', DOLLAR: 'US DOLLAR', US10Y: 'US 10-YEAR YIELD', YIELD: 'US 10-YEAR YIELD', NATGAS: 'UNG', GAS: 'UNG' };
+  function point(q) { if (!body || !body.isConnected) return false; const U = String(q || '').toUpperCase(), L = [...body.querySelectorAll('.vi-r')], is = (w) => L.find((r) => r.dataset.k.toUpperCase() === w), r = is(U) || is(ALSO[U]) || (U.length > 3 && L.find((x) => x.dataset.k.toUpperCase().includes(U))); if (!r) return false; r.open = true; setTimeout(() => r.scrollIntoView({ block: 'start' }), 60); return true; }
+  const opened = () => { const r = body && body.isConnected ? body.querySelector('.vi-r[open]') : null; return r ? r.dataset.k : undefined; };
+  window.SRVi = { point, load, card, open, stand, does, state: () => ({ date: shown ? shown.date : null, seg, open: opened() }), data: () => D, _set: (d) => { D = good(d) ? d : null; at = Date.now(); } };
 })();

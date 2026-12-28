@@ -3,7 +3,7 @@
 // screen, at zero, so what was offered and never opened shows too. No list of features to keep up to date. Settings, "What you use".
 (function () {
   'use strict';
-  const K = 'sr.use', PLACE = { today: 'Today', holdings: 'Holdings', plan: 'Plan', taxes: 'Taxes', test: '26-year test', screener: 'Screener', rankings: 'Rankings', sectors: 'Sectors', labs: 'Paper portfolios', demo: 'Demo', progress: 'Progress', log: 'Log' };
+  const K = 'sr.use', PLACE = { today: 'Today', holdings: 'Holdings', plan: 'Plan', taxes: 'Taxes', screener: 'Screener', rankings: 'Rankings', sectors: 'Sectors', labs: 'Paper portfolios', demo: 'Demo', progress: 'Progress', log: 'Log' };
   // [what to look for, what it is called in the list]
   const KINDS = [['summary', 'section'], ['.rk-h', 'ranking'], ['.ch-dbtn', 'drawing tool'], ['[role=tab]', 'tab'], ['.g-card-go', 'card']];
   const HEAD = { 'btn-search': 'Search', 'btn-refresh': 'Refresh button', 'btn-settings': 'Settings' };
@@ -42,7 +42,7 @@
     if (document.hidden) return; const w = where();
     for (const [q, kind] of KINDS) for (const e of document.querySelectorAll(q)) if (e.getClientRects().length && !(w === 'Asset page' && e.closest('#dash-root')) && !(w === 'Settings' && !e.closest('#settings')) && (kindOf(e) || [])[0] === q) item(w, kind, words(e));
   }
-  for (const n of Object.values(PLACE)) item(n, 'screen', n);
+  for (const n of Object.values(PLACE)) if (n !== 'Plan') item(n, 'screen', n);   // Plan is listed once opened: most devices do not show it
   for (const n of Object.values(HEAD)) item('Top bar', 'button', n);
   item('Asset page', 'screen', 'Asset page');
   window.addEventListener('click', (ev) => {
@@ -55,7 +55,8 @@
   window.addEventListener('pagehide', write); document.addEventListener('visibilitychange', () => { if (document.hidden) write(); });
 
   const days = () => Math.floor((Date.now() - S.since) / 864e5);
-  const list = () => Object.values(S.m).sort((a, b) => a.d - b.d || a.n - b.n || a.f - b.f || (a.l < b.l ? -1 : 1));
+  const gone = (x) => x.w === '26-year test' || (x.w === 'Plan' && !x.n);   // taken out in build 206; the counts stay in the store
+  const list = () => Object.values(S.m).filter((x) => !gone(x)).sort((a, b) => a.d - b.d || a.n - b.n || a.f - b.f || (a.l < b.l ? -1 : 1));
   const times = (x) => (!x.n ? 'never' : x.d === 1 ? '1 day' : `${x.d} days`);
   const text = () => `GainView, what I use, ${days()} days counted\n` + list().map((x) => `${x.w} | ${x.k} | ${x.l} | ${x.n} taps | ${x.d} days`).join('\n');
   function mount() {

@@ -244,21 +244,24 @@
   // blocks, shown in the page's order; "+" folds a block under its own title (a long table that most visits do not need)
   const TABS = {
     today: [['', ['today']]],
-    portfolio: [['Holdings', ['pfolio', '+portfolio']], ['Plan', ['plan']], ['Taxes', ['ptax', 'petax']], ['26-year test', ['beatspy', 'backtest']]],
+    portfolio: [['Holdings', ['pfolio', '+portfolio']], ['Taxes', ['ptax', 'petax']], ['Plan', ['plan']]],   // Plan: only where one is chosen (planOn)
     markets: [['Screener', ['screener']], ['Rankings', ['ranks']], ['Sectors', ['rotboard', '+ranking']]],
     labs: [['Paper portfolios', ['tradelab']], ['Demo', ['trade', 'tradepos', 'tradehist']], ['Progress', ['tradeprog']], ['Log', ['tradelog', 'tradereview']]],
   };
   // The phone design (25 Nov 2026, "go for it, build"): four tabs. The eToro demo account, its progress and its log moved into
   // Labs, beside the paper portfolios. A part's label is shown in the chosen language (i18n.js) through LABEL.
-  const LABEL = { Holdings: 'holdings', Plan: 'plan', Taxes: 'taxes', '26-year test': 'test26', Screener: 'screener', Rankings: 'rankings', Sectors: 'sectors', 'Paper portfolios': 'paper', Demo: 'demo', Progress: 'progress', Log: 'log' };
+  const LABEL = { Holdings: 'holdings', Plan: 'plan', Taxes: 'taxes', Screener: 'screener', Rankings: 'rankings', Sectors: 'sectors', 'Paper portfolios': 'paper', Demo: 'demo', Progress: 'progress', Log: 'log' };
   const T = (k) => (window.SRI18n ? window.SRI18n.t(k) : k);
   // Second reorganisation, the same day (Matteo: "a better design and organisation of the tabs, so that info are easier to reach"):
   // one tab for each thing he comes to look at. The plan sits with the money it steers (Portfolio); the eToro demo account and the
   // paper labs, two different things under "Trading", are a tab each (Labs was three levels down); Markets has a Rankings part.
   // Code goes to a place by its NAME (appGo), never by a part's number, so the parts can move again.
-  const DEST = { today: ['today', 0], holdings: ['portfolio', 0], plan: ['portfolio', 1], taxes: ['portfolio', 2], test: ['portfolio', 3],
+  const DEST = { today: ['today', 0], holdings: ['portfolio', 0], taxes: ['portfolio', 1], plan: ['portfolio', 2],
     screener: ['markets', 0], rankings: ['markets', 1], sectors: ['markets', 2], labs: ['labs', 0], demo: ['labs', 1], progress: ['labs', 2], log: ['labs', 3] };
-  const NAV_V = 4;   // the parts' numbers changed with each reorganisation: a part kept from before is not reused
+  // build 206 (Matteo, 28 Dec 2026: "are plan and 26 years test tabs actually useful? ... maybe we can get rid of them, as I don't really use them"): the
+  // 26-year test is gone, and Plan is shown only on a device where a plan is chosen (it steers the orders on Today, so it cannot vanish under one)
+  const planOn = () => { try { return !!(SRApp.config().plan || {}).id; } catch (e) { return false; } }, off = (id, i) => id === 'portfolio' && i === 2 && !planOn();
+  const NAV_V = 5;   // the parts' numbers changed with each reorganisation: a part kept from before is not reused
   const FOLDS = { portfolio: 'Every figure for each holding', ranking: 'All sector and theme funds, ranked over the last month' };
   const keyOf = (el) => el.id || (el.classList.contains('sr-grid') ? 'sr-grid' : '');
   const blocks = [...document.querySelectorAll('#dash-root .sr > *')];
@@ -288,18 +291,19 @@
   function showTab(id, sub, keepScroll) {
     if (!TABS[id]) id = 'today';
     const subs = TABS[id];
-    const i = Math.min(Math.max(0, sub != null ? sub : nav.sub[id] || 0), subs.length - 1);
+    let i = Math.min(Math.max(0, sub != null ? sub : nav.sub[id] || 0), subs.length - 1); if (off(id, i)) i = 0;
     if (id === nav.tab && i === (nav.sub[id] || 0) && subbar.dataset.tab === id) return;
     nav.tab = id; nav.sub[id] = i;
     for (const b of blocks) b.hidden = !(b.getAttribute('data-tab') === id && b.getAttribute('data-sub') === String(i));
     for (const b of tabBtns) b.setAttribute('aria-selected', String(b.getAttribute('data-tab') === id));
     subbar.dataset.tab = id;
     subbar.replaceChildren(...(subs.length > 1 ? subs.map(([label], k) => {
+      if (off(id, k)) return null;
       const b = document.createElement('button'); b.type = 'button'; b.textContent = LABEL[label] ? T(LABEL[label]) : label; b.dataset.part = label;
       b.setAttribute('aria-selected', String(k === i));
       b.addEventListener('click', () => { cameFrom = null; showTab(id, k); });
       return b;
-    }) : []));
+    }).filter(Boolean) : []));
     subbar.hidden = subs.length < 2;
     try { localStorage.setItem('sr.nav', JSON.stringify(nav)); } catch (e) { /* not kept */ }
     if (window.SRUse) setTimeout(() => window.SRUse.place(window.appWhere()), 0);   // build 193: counted on this device only
@@ -309,7 +313,7 @@
   for (const b of tabBtns) b.addEventListener('click', () => { cameFrom = null; const id = b.getAttribute('data-tab'), t0 = performance.now(); showTab(id); requestAnimationFrame(() => requestAnimationFrame(() => { if (window.SRSpeed) window.SRSpeed.mark('tab:' + id, performance.now() - t0); })); });   // the time until the tab is on screen
   // opening a chart (a row in Holdings, the ranking, the map…) switches to the Chart tab; Back returns
   window.appShowTab = (t, s) => { cameFrom = null; showTab(t, s); };
-  window.appGo = (name) => { const d = DEST[name]; if (!d) return false; cameFrom = null; showTab(d[0], d[1]); return true; };
+  window.appGo = (name) => { const d = DEST[name]; if (!d || off(d[0], d[1])) return false; cameFrom = null; showTab(d[0], d[1]); return true; };
   window.appWhere = () => { const e = Object.entries(DEST).find(([, d]) => d[0] === nav.tab && d[1] === (nav.sub[nav.tab] || 0)); return e ? e[0] : nav.tab; };
   if (window.SR) {
     SR.open = (sym) => {

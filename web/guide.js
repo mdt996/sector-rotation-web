@@ -430,11 +430,7 @@
     for (const [k, parts, dest] of lines) { const r = c.appendChild(el(dest ? 'button' : 'div', 'g-bl' + (dest ? ' is-go' : ''))); if (dest) { r.type = 'button'; r.addEventListener('click', () => go(dest)); } if (k) r.appendChild(el('span', 'g-bl-k', k)); const v = r.appendChild(el('span', 'g-bl-v')); parts.forEach(([t, cl], i) => { if (i) v.appendChild(el('span', 'g-muted', ' · ')); v.appendChild(el('b', cl, t)); }); }
   }
   function verdictCard(box, H, st) {
-    if (!st.P) {
-      const c = card(box, 'verd is-idle'); c.appendChild(el('div', 'g-verd-h', 'No plan chosen'));
-      c.appendChild(el('div', 'g-line g-muted', 'Choose a plan to see its daily signals.'));
-      c.appendChild(btn('Choose a plan', 'primary', () => go('plan'))); return;
-    }
+    if (!st.P) return;   // build 206: no plan, no card
     if (st.inn == null) { const c = card(box, 'verd is-idle'); c.appendChild(el('div', 'g-verd-h', 'Checking the semis signal…')); if (sig && sig.error) c.appendChild(el('div', 'g-line g-muted', sig.error)); return; }
     const acts = [...st.orders.filter((o) => o.kind === 'signal' || o.kind === 'reset'), ...swingOrders(H, st)];
     const real = acts.filter((o) => o.t !== 'CASH');
@@ -856,8 +852,6 @@
       bucketBars(c, all, st);
       const v0 = mixVol(partsNow(all)), v1 = mixVol(partsPlan(all, st)), vs = mixVol([{ sym: 'SPY', eur: 1 }]);
       if (v0 && vs) c.appendChild(el('div', 'g-line g-vol', `Volatility (past year): ${p0(v0)} now${v1 ? ` · ${p0(v1)} on plan` : ''} · ${p0(vs)} for the S&P 500.`));
-    } else if (!st.P) {
-      const c = card(box, 'mix'); c.appendChild(el('div', 'g-line g-muted', 'No plan chosen: this is just what you hold.')); c.appendChild(btn('Choose a plan', '', () => go('plan')));
     }
     // the tax so far this year and if everything were sold now (live), from tax.js; tap for the Taxes tab
     { const T = K ? K.S : null;
@@ -1034,7 +1028,6 @@
       }
     }
     tc.appendChild(el('div', 'g-hint', st.P.risk));
-    box.appendChild(btn('See the 26-year test', '', () => go('test')));
   });
 
   // live: Today and Portfolio follow the prices (every 10 s while open); the semis signal every 30 minutes
