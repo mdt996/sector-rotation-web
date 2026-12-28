@@ -547,7 +547,7 @@
     const qBtns = quick.appendChild(el('div', 'av-qr'));
     for (const r of QR) { const b = qBtns.appendChild(el('button', r === qr ? 'is-on' : '', r.k)); b.type = 'button'; b.setAttribute('aria-pressed', String(r === qr)); b.addEventListener('click', () => { qr = r; lsSet('sr.qrange', r.k); for (const x of qBtns.children) { x.classList.toggle('is-on', x === b); x.setAttribute('aria-pressed', String(x === b)); } qLoad(); }); }
     const qRow = quick.appendChild(el('div', 'av-qrow')), qMore = qRow.appendChild(el('button', 'av-qmore', 'Candles and tools ›')); qMore.type = 'button';
-    const capeQ = window.SRCape ? qRow.appendChild(window.SRCape.chip()) : null, capeC = window.SRCape ? window.SRCape.chip(true) : null;   // build 199: the US market's Shiller P/E on both charts
+    const capeQ = window.SRCape ? qRow.appendChild(window.SRCape.chip(false, inst)) : null, capeC = window.SRCape ? window.SRCape.chip(true, inst) : null;   // build 199, 201: the Shiller P/E on both charts, the company's own or the US market's
     const qBack = el('button', 'av-qmore av-qback', '‹ Simple price chart'); qBack.type = 'button'; wrap.insertBefore(qBack, frames);
     function setMode(m) { mode = m; lsSet('sr.avMode', m); page.classList.toggle('is-quick', m === 'quick'); quick.hidden = m !== 'quick'; qBack.hidden = m === 'quick'; if (m === 'quick') qLoad(); else { if (chFit) chFit(); if (ch.fit) ch.fit(); } }
     qMore.addEventListener('click', () => setMode('detail')); qBack.addEventListener('click', () => setMode('quick'));
@@ -607,11 +607,11 @@
       const when = (t) => new Date(t).toLocaleString('en-GB', intraday ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', year: 'numeric' });
       const pill = (i, v, below) => { const tx = Math.max(30, Math.min(W - 30, x(i))); return `<g class="av-qpill"><rect x="${tx - 34}" y="${below ? y(v) + 6 : y(v) - 22}" width="68" height="16" rx="8"/><text x="${tx}" y="${below ? y(v) + 18 : y(v) - 10}" text-anchor="middle">${fmtP(v)}</text></g>`; };
       const baseY = base >= lo && base <= hi ? `<line class="av-qbase" x1="0" x2="${W}" y1="${y(base).toFixed(1)}" y2="${y(base).toFixed(1)}"/>` : '';
-      // the market's Shiller P/E over the same days, from three months up (it is a monthly figure), on a scale of its own: a small move stays small
-      let capePath = ''; if (window.SRCape && window.SRCape.on() && pts[n - 1].t - pts[0].t > 80 * 864e5) {
-        const c = pts.map((p) => window.SRCape.at(p.t)), k = c.filter((v) => v != null); if (k.length > 1) { const a = Math.min(...k), b = Math.max(...k), m = (a + b) / 2, h = Math.max((b - a) / 2, m * 0.25), yc = (v) => padT + (m + h - v) / (2 * h) * (H - padT - padB); let pen = false;
+      // the Shiller P/E over the same days (the company's own, or the market's), from three months up, on a scale of its own: a small move stays small
+      let capePath = ''; const capeL = window.SRCape ? window.SRCape.line(inst.id) : null; if (capeL && pts[n - 1].t - pts[0].t > 80 * 864e5) {
+        const c = pts.map((p) => capeL(p.t, p.v)), k = c.filter((v) => v != null); if (k.length > 1) { const a = Math.min(...k), b = Math.max(...k), m = (a + b) / 2, h = Math.max((b - a) / 2, m * 0.25), yc = (v) => padT + (m + h - v) / (2 * h) * (H - padT - padB); let pen = false;
           capePath = `<path class="cp-q" d="${c.map((v, i) => { if (v == null) { pen = false; return ''; } const z = `${pen ? 'L' : 'M'}${x(i).toFixed(1)},${yc(v).toFixed(1)}`; pen = true; return z; }).join('')}"/>`; } }
-      qBox.dataset.cape = capePath ? '1' : '';
+      qBox.dataset.cape = capePath ? capeL.kind : '';
       qBox.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${inst.symbol} price ${r.k}"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity="0.22"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>${baseY}${capePath}<path d="${line}L${x(n - 1).toFixed(1)},${H}L${x(0).toFixed(1)},${H}Z" fill="url(#${gid})"/><path d="${line}" fill="none" stroke="${col}" stroke-width="1.8" stroke-linejoin="round"/>${pill(iHi, hi, false)}${pill(iLo, lo, true)}<g class="av-qcross" visibility="hidden"><line y1="0" y2="${H}"/><circle r="4" fill="${col}"/></g></svg>`;
       const d = lastV - base, since = r.k === 'Max' ? `since ${new Date(pts[0].t).getFullYear()}` : r.say;
       const head = (v, i) => { const dd = v - base; if (i == null && r.day) { qHead.replaceChildren(el('span', 'av-qwhen', `Range today ${fmtP(lo)} – ${fmtP(hi)}`)); return; }   // today's change is already beside the price
@@ -1401,8 +1401,8 @@
       if (drawErr) failed('The chart could not be drawn (' + drawErr + '). Tell me this message.', false);
       try { liveCandle(); header(); facts(); } catch (e) { if (window.console) console.error(e); }
     }
-    const capeSync = () => { if (!window.SRCape || dead) return; capeQ.sync(); capeC.sync(); ch.setCape(window.SRCape.on() ? window.SRCape.at : null); };
-    const capeOff = window.SRCape ? window.SRCape.onChange(() => { capeSync(); if (mode === 'quick') qDraw(); }) : null; if (window.SRCape) { want(who + '-cape', [window.SRCape.SPX]); capeSync(); }
+    const capeSync = () => { if (!window.SRCape || dead) return; capeQ.sync(); capeC.sync(); ch.setCape(window.SRCape.line(inst.id)); };
+    const capeOff = window.SRCape ? window.SRCape.onChange(() => { capeSync(); if (mode === 'quick') qDraw(); }) : null; if (window.SRCape) { want(who + '-cape', [window.SRCape.SPX]); capeSync(); if (window.SROwn) window.SROwn.load(inst.id, () => { if (dead) return; capeSync(); if (mode === 'quick') qDraw(); }); }
     const tick = () => { if (dead) return; if (capeQ) { capeQ.sync(); capeC.sync(); } liveCandle(); renderComparison(); header(); facts(); if (mode === 'quick' && qHover == null && Date.now() - qAt > 2000) qDraw(); };
     ticks.add(tick);
     want(who, [inst.id]);

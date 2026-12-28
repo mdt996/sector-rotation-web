@@ -314,7 +314,7 @@
     }
     const line = (color, w, pane) => chart.addSeries(LW().LineSeries, { color, lineWidth: w || 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }, pane || 0);
     const S = {}; // indicator series
-    let capeOf = null;   // the US market's Shiller P/E at a moment (cape.js), or null: not drawn
+    let capeOf = null;   // the Shiller P/E or the P/E at a moment and a price (cape.js `line`, its name in `label`), or null: not drawn
     const scale = chart.timeScale(), datesUTC = () => frame.sec >= 86400;
     let settleTimer = null, rangeFrame = null, compareDataShown = null, compareBaseShown = null, compareBase = null, rsData = null;
     const rangeDate = (t) => fmt(datesUTC() ? 'range-day' : 'range-time', datesUTC()
@@ -1099,7 +1099,7 @@
       const parts = [`O ${fmtP(b.open)}`, `H ${fmtP(b.high)}`, `L ${fmtP(b.low)}`, `C ${fmtP(b.close)}`];
       const prevBar = bars[Math.max(0, bars.findIndex((x) => x.time === p.time) - 1)];
       if (prevBar) parts.push(`${b.close >= prevBar.close ? '+' : ''}${((b.close / prevBar.close - 1) * 100).toFixed(2)}%`);
-      for (const [k, s] of Object.entries(S)) { const v = p.seriesData.get(s); if (v && v.value != null && !k.startsWith('comp') && !k.startsWith('bb') && !k.startsWith('macd')) parts.push(k === 'cape' ? `US Shiller P/E ${v.value.toFixed(1)}` : `${k.toUpperCase().replace('MA', 'MA ')} ${k === 'rsi' ? v.value.toFixed(1) : fmtP(v.value)}`); }
+      for (const [k, s] of Object.entries(S)) { const v = p.seriesData.get(s); if (v && v.value != null && !k.startsWith('comp') && !k.startsWith('bb') && !k.startsWith('macd')) parts.push(k === 'cape' ? `${(capeOf && capeOf.label) || 'Shiller P/E'} ${v.value.toFixed(1)}` : `${k.toUpperCase().replace('MA', 'MA ')} ${k === 'rsi' ? v.value.toFixed(1) : fmtP(v.value)}`); }
       if (comparison) for (const [k, label] of Object.entries(compareLabels(comparison))) {
         const v = S[k] && p.seriesData.get(S[k]); if (v && v.value != null) parts.push(label + ' ' + (k === 'compRaw' ? compareNum(v.value, comparison.rawUnit) : k === 'compLevel' ? compareNum(v.value, comparison.unit) : k === 'compB' ? (compareBase && compareBase.ac ? comparePct((v.value / compareBase.ac - 1) * 100) : '') : comparePct(v.value)));
       }
@@ -1153,9 +1153,9 @@
           S.rs = chart.addSeries(LW().LineSeries, { color: dark() ? 'rgba(200,200,200,0.75)' : 'rgba(90,90,90,0.75)', lineWidth: 1.4, lineStyle: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, title: '', priceFormat: pf() }, 0);
         }
       }
-      // build 199: the US market's Shiller P/E (cape.js), a thin line on a scale of its own that never makes a small move look large
+      // build 199, 201: the Shiller P/E (cape.js), a thin line on a scale of its own that never makes a small move look large
       if (capeOf && frame.sec >= 86400) {
-        const v = t.map((x) => capeOf(Math.min(Date.now(), (x + (frame.month ? 30 * 86400 : frame.sec)) * 1000)));
+        const v = t.map((x, i) => capeOf(Math.min(Date.now(), (x + (frame.month ? 30 * 86400 : frame.sec)) * 1000), c[i]));
         if (v.some((x) => x != null)) {
           S.cape = chart.addSeries(LW().LineSeries, { color: dark() ? '#E3B341' : '#9A6700', lineWidth: 1.5, priceScaleId: 'cape', priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
             autoscaleInfoProvider: (base) => { const r = base(); if (!r || !r.priceRange) return r; const { minValue: a, maxValue: b } = r.priceRange, m = (a + b) / 2, h = Math.max((b - a) / 2, m * 0.25); return { priceRange: { minValue: m - h, maxValue: m + h } }; } }, 0);

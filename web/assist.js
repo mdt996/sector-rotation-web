@@ -95,6 +95,7 @@
     const who = `${sym}${name && name !== sym ? ` (${name.length > 26 ? name.slice(0, 25) + '…' : name})` : ''}`, twin = l && l.symbol && l.symbol !== sym ? ` It follows ${l.symbol}.` : '';
     lines.push(p && p.price > 0 && !twin ? `${who}: ${price(p.price)}${chg != null ? `, ${pct(chg)} today` : ''}.` : `${who}${chg != null ? `: ${pct(chg)} today.` : twin ? '.' : ': no price has arrived yet.'}${twin}`);
     if (h) lines.push(`You hold ${eur(h.value)}${h.paid > 0 ? `, ${eur(h.value - h.paid, true)} (${pct(h.value / h.paid - 1)}) since you bought` : ''}.`); else lines.push('You do not hold it.');
+    if (id && window.SROwn) { await Promise.race([g(() => window.SROwn.load(id), null), new Promise((r) => setTimeout(r, 2500))]); const o = g(() => window.SROwn.now(id, 'own'), null), e = g(() => window.SROwn.now(id, 'pe'), null); if (o || e) lines.push(`${o ? `Its own Shiller P/E is ${o.toFixed(1)}` : 'It has no Shiller P/E of its own'}${e ? `, its P/E ${e.toFixed(1)}` : ''}.`); }
     if (/\bwhy\b/i.test(q)) lines.push('The reason is not in the app: Claude can look at the news.');
     return { lines, go: id ? ['Open its page', () => { window.SRPlan.close(); if (h) L.openAsset({ id, symbol: l.symbol, name: l.symbol === h.ticker ? h.name || '' : '', exchange: '' }); else L.openAsset({ id, symbol: sym, name, exchange: '' }); }] : null, claude: true };
   }
