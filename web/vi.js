@@ -1,0 +1,102 @@
+// Gareth Soloway and his team (Verified Investing), summed up every day (build 203; Matteo, 28 Dec 2026: "why don't you add a section that summarizes every
+// day the suggestions of Gareth and his team?", "In this way I do not need to watch his videos entirely"). The summary is written by Claude's daily task from
+// what Gemini saw and heard in each video and from VI Live's notes (sync repository: VI.md, tools/vi_day.py, vi/latest.json); the prices beside it are
+// eToro's, live. Private: read with Matteo's own GitHub key only, never published, never served by the Worker. Their opinions, never advice of the app's.
+(function () {
+  'use strict';
+  const KEY = 'sr.vi', EVERY = 30 * 6e4, el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  let D = null, at = 0, busy = null, seg = 'ideas'; const days = new Map();
+  try { const c = JSON.parse(localStorage.getItem(KEY)); if (good(c)) D = c; } catch (e) { D = null; }
+  function good(d) { return !!(d && /^\d{4}-\d\d-\d\d$/.test(d.date) && Array.isArray(d.ideas) && Array.isArray(d.market) && Array.isArray(d.videos)); }
+  const redraw = () => { if (window.SRApp && SRApp.renderDraw) SRApp.renderDraw('today'); };
+  function load(force) {
+    const S = window.SRSync; if (busy || !S || !S.getFile || (S.canWrite && !S.canWrite()) || (!force && Date.now() - at < EVERY)) return busy || Promise.resolve(D);
+    at = Date.now(); busy = S.getFile('vi/latest.json').then((j) => { busy = null; if (good(j) && JSON.stringify(j) !== JSON.stringify(D)) { D = j; try { localStorage.setItem(KEY, JSON.stringify(j)); } catch (e) { /* this session only */ } redraw(); } return D; }, () => { busy = null; at = 0; return D; }); return busy;
+  }
+  const price = (id) => { const q = id && window.SRLive && SRLive.quotes ? SRLive.quotes.get(+id) : null; if (q && q.price > 0) return q.price; const r = id && window.SRScreen && window.SRScreen.all ? window.SRScreen.all().find((x) => +x.id === +id) : null; return r && r.px > 0 ? r.px : null; };
+  const num = (v) => (v == null ? '' : v >= 1000 ? Math.round(v).toLocaleString('en-US') : String(+(+v).toPrecision(5))), day = (s, o) => new Date(s + 'T12:00:00Z').toLocaleDateString('en-GB', o || { day: 'numeric', month: 'short' });
+  const held = () => { try { return new Set((window.SRGuide ? window.SRGuide.holdings() : []).filter((h) => h.value > 0).map((h) => { const l = window.SRLive && SRLive.liveOf ? SRLive.liveOf(h) : null; return l ? +l.id : 0; }).filter(Boolean)); } catch (e) { return new Set(); } };
+  const mid = (x) => (x.entry ? (x.entry[0] + x.entry[1]) / 2 : null);
+  // where an idea stands against the live price: worked out here, from their levels only. Never "buy" or "sell"
+  function stand(x, p) {
+    if (!p) return { k: '', say: '' }; const L = x.side === 'long' ? 1 : -1, t = x.targets && x.targets[0];
+    if (x.state === 'closed') return { k: '', say: 'closed' };
+    if (x.stop && L * (p - x.stop) <= 0) return { k: 'bad', say: 'past their stop' };
+    if (t && L * (p - t) >= 0) return { k: 'ok', say: 'target reached' };
+    if (!x.entry) return { k: '', say: '' };
+    if (x.state === 'in') { const g = 100 * L * (p / mid(x) - 1); return { k: g >= 0 ? 'ok' : 'bad', say: `${g >= 0 ? '+' : '−'}${Math.abs(g).toFixed(1)}% so far` }; }   // he is in: what it made
+    const [a, b] = x.entry; if (p >= a * 0.997 && p <= b * 1.003) return { k: 'warn', say: 'at its price' };
+    const e = p < a ? a : b, d = 100 * Math.abs(p / e - 1); return { k: d <= 1.5 ? 'warn' : '', say: `${d < 10 ? d.toFixed(1) : Math.round(d)}% away` };
+  }
+  const NOTE = { full: ['ok', 'Watched in full'], part: ['warn', 'Watched, a part missing'], notes: ['warn', 'From notes, not watched in full'] };
+
+  // ---- the card on Today ----
+  function card(box, make) {
+    load(); if (!D) return; const old = Date.now() - Date.parse(D.date + 'T22:00:00Z') > 4 * 864e5, c = make(box, 'vi', null), b = c.appendChild(el('button', 'vi-c')); b.type = 'button'; b.setAttribute('aria-label', 'Gareth and his team: open the summary');
+    const h = b.appendChild(el('div', 'vi-ch')); h.appendChild(el('b', '', 'Gareth and his team')); h.appendChild(el('span', old ? 'is-old' : '', day(D.date))); b.appendChild(el('div', 'vi-head', D.head));
+    const m = b.appendChild(el('div', 'vi-ms')); for (const x of D.market.slice(0, 5)) { const s = m.appendChild(el('span', 'vi-m')); s.appendChild(arrow(x.view)); s.appendChild(el('span', '', x.name)); }
+    const H = held(), n = D.ideas.filter((x) => x.state !== 'closed').length, mine = D.ideas.filter((x) => H.has(+x.id)).length; b.appendChild(el('div', 'vi-n', `${n} idea${n === 1 ? '' : 's'}${mine ? ` · ${mine} on what you hold` : ''}`)); b.addEventListener('click', () => open());
+  }
+  const WORD = { up: 'up', down: 'down', flat: 'neither way', wait: 'waiting' };
+  function arrow(v) { const a = el('i', 'vi-a is-' + v, v === 'up' ? '▲' : v === 'down' ? '▼' : v === 'wait' ? '…' : '–'); a.setAttribute('role', 'img'); a.setAttribute('aria-label', WORD[v] || ''); return a; }
+
+  // ---- the sheet: ideas, markets, what to learn, the videos ----
+  let shown = null, body = null, timer = 0;
+  function open(date) {
+    if (!window.SRPlan) return; seg = seg || 'ideas'; const E = !date || date === D.date ? D : days.get(date); if (!E) return; shown = E;
+    window.SRPlan.sheet('Gareth and his team', 'vi-sheet', (s) => {
+      s.appendChild(el('div', 'vi-d', `${day(E.date, { weekday: 'long', day: 'numeric', month: 'long' })} · ${E.videos.length} video${E.videos.length === 1 ? '' : 's'}`)); s.appendChild(el('div', 'vi-gist', E.head));
+      const T = s.appendChild(el('div', 'vi-seg')); T.setAttribute('role', 'tablist'); body = s.appendChild(el('div', 'vi-body'));
+      for (const [k, n, q] of [['ideas', 'Ideas', E.ideas.length], ['market', 'Markets', E.market.length], ['learn', 'Learn', (E.learn || []).length], ['videos', 'Videos', E.videos.length]]) { if (!q && k !== 'videos') continue; const b = T.appendChild(el('button', '', n)); b.type = 'button'; b.dataset.k = k; b.setAttribute('role', 'tab'); b.appendChild(el('small', '', String(q))); b.addEventListener('click', () => { seg = k; pick(T); }); }
+      if (![...T.children].some((b) => b.dataset.k === seg)) seg = T.children[0].dataset.k; pick(T); foot(s, E);
+    });
+    if (window.SRLive && SRLive.want) SRLive.want('vi', [...E.ideas, ...E.market].map((x) => +x.id).filter(Boolean));
+    clearInterval(timer); timer = setInterval(() => { if (!body || !body.isConnected) { clearInterval(timer); if (window.SRLive && SRLive.want) SRLive.want('vi', []); return; } for (const f of body.querySelectorAll('.vi-live')) if (f.sync) f.sync(); }, 1000);
+  }
+  function pick(T) { for (const b of T.children) { const on = b.dataset.k === seg; b.classList.toggle('is-on', on); b.setAttribute('aria-selected', String(on)); } body.replaceChildren(); (seg === 'ideas' ? ideas : seg === 'market' ? market : seg === 'learn' ? learn : videos)(body, shown); }
+  // a row that opens on a tap
+  function row(box, cls) { const d = box.appendChild(el('details', 'vi-r ' + (cls || ''))), s = d.appendChild(el('summary')); return { d, s, in: d.appendChild(el('div', 'vi-in')) }; }
+  const link = (u) => { if (window.Native && window.Native.openExternal) window.Native.openExternal(u); else window.open(u, '_blank', 'noopener'); };
+  const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  function links(box, x) {
+    const w = box.appendChild(el('div', 'vi-ls')); if (x.id && window.SRLive) { const b = w.appendChild(el('button', '', 'Open its chart')); b.type = 'button'; b.addEventListener('click', () => { window.SRPlan.close(); SRLive.openAsset({ id: +x.id, symbol: x.sym, name: x.name, exchange: '' }); }); }
+    if (x.src && x.t != null) { const b = w.appendChild(el('button', '', `Watch it at ${clock(x.t)}`)); b.type = 'button'; b.addEventListener('click', () => link(`https://www.youtube.com/watch?v=${encodeURIComponent(x.src)}&t=${Math.floor(x.t)}s`)); }
+  }
+  function ideas(box, E) {
+    const H = held(), W = { in: 0, plan: 1, watch: 2, closed: 3 }, L = [...E.ideas].sort((a, b) => (H.has(+b.id) - H.has(+a.id)) || (/Gareth/.test(b.who) - /Gareth/.test(a.who)) || W[a.state] - W[b.state]);
+    for (const x of L) {
+      const r = row(box, 'vi-i'), g = window.SRLogo ? window.SRLogo.logo(+x.id || 0, x.sym, 36) : null; if (g) r.s.appendChild(g);
+      const a = r.s.appendChild(el('div', 'vi-ia')), t = a.appendChild(el('div', 'vi-it')); t.appendChild(el('b', '', x.sym)); t.appendChild(el('span', 'vi-side is-' + x.side, x.side === 'long' ? 'expects a rise' : x.side === 'short' ? 'expects a fall' : 'stays away')); if (H.has(+x.id)) t.appendChild(el('span', 'vi-mine', 'you hold it'));
+      a.appendChild(el('div', 'vi-w', `${x.who.split(' ')[0]} ${x.state === 'in' ? 'is in' + (x.entry ? ' from ' + span(x.entry) : '') : x.state === 'closed' ? 'got out' : x.entry ? (x.state === 'plan' ? 'would enter at ' : 'watches ') + span(x.entry) : x.state === 'plan' ? 'has a plan, no price given' : 'watches it'}`));
+      const v = r.s.appendChild(el('div', 'vi-live vi-v')), p0 = v.appendChild(el('b')), p1 = v.appendChild(el('span')); v.sync = () => { const p = price(x.id), s = stand(x, p); p0.textContent = p ? num(p) : '—'; p1.textContent = s.say; p1.className = s.k ? 'is-' + s.k : ''; }; v.sync();
+      if (x.stop || (x.targets && x.targets.length)) r.in.appendChild(track(x));
+      r.in.appendChild(el('p', '', x.why)); const q = r.in.appendChild(el('div', 'vi-kv')); for (const [k, z] of [['Target', x.targets && x.targets.length ? x.targets.map(num).join(', ') : 'none given'], ['Wrong if', x.wrong || (x.stop ? 'past ' + num(x.stop) : 'he does not say')], ['Time', x.horizon || 'not said'], ['Seen', x.seen === 'said' ? 'said, not on a chart' : 'on his chart']]) { const l = q.appendChild(el('div')); l.appendChild(el('span', '', k)); l.appendChild(el('b', '', z)); }
+      links(r.in, x);
+    }
+  }
+  const span = (e) => (e[0] === e[1] ? num(e[0]) : `${num(e[0])}–${num(e[1])}`);
+  // their stop, entry and target on one line, with the live price as a dot
+  function track(x) {
+    const w = el('div', 'vi-tr vi-live'), L = [['stop', x.stop], ['entry', mid(x)], ...(x.targets || []).slice(0, 2).map((t) => ['target', t])].filter((q) => q[1] > 0); w.setAttribute('role', 'img'); w.setAttribute('aria-label', L.map((q) => q[0] + ' ' + num(q[1])).join(', '));
+    w.sync = () => { const p = price(x.id), V = L.map((q) => q[1]).concat(p || []), lo = Math.min(...V), hi = Math.max(...V), at = (v) => (hi > lo ? 4 + 92 * (v - lo) / (hi - lo) : 50) + '%'; w.replaceChildren(el('i', 'vi-line')); let last = -99; for (const [k, v] of [...L].sort((a, b) => a[1] - b[1])) { const m = w.appendChild(el('span', 'vi-mk is-' + k)), z = parseFloat(at(v)); m.style.left = z + '%'; if (z - last > 15) { const s = m.appendChild(el('small', z < 12 ? 'is-l' : z > 88 ? 'is-r' : '', num(v))); s.dataset.k = k; last = z; } } if (p) { const d = w.appendChild(el('span', 'vi-now')); d.style.left = at(p); } }; w.sync(); return w;
+  }
+  function market(box, E) {
+    for (const x of E.market) { const r = row(box, 'vi-mr'); r.s.appendChild(arrow(x.view)); const a = r.s.appendChild(el('div', 'vi-ia')); a.appendChild(el('b', '', x.name)); a.appendChild(el('div', 'vi-w', x.say)); const v = r.s.appendChild(el('div', 'vi-live vi-v')), b = v.appendChild(el('b')); v.sync = () => { const p = price(x.id); b.textContent = p ? num(p) : ''; }; v.sync();
+      const q = r.in.appendChild(el('div', 'vi-kv')), kv = (k, z) => { const l = q.appendChild(el('div')); l.appendChild(el('span', '', k)); l.appendChild(el('b', '', z)); }; kv('Who', `${x.who}, ${day(x.at || E.date)}`); for (const [k, n] of [['target', 'Target'], ['resistance', 'Ceiling'], ['support', 'Floor']]) if (x[k] && x[k].length) kv(n, x[k].map(num).join(', '));
+      for (const o of x.others || []) { const l = r.in.appendChild(el('p', 'vi-o')); l.appendChild(arrow(o.view)); l.appendChild(el('span', '', `${o.who.split(' ')[0]}: ${o.say}`)); } links(r.in, x); }
+  }
+  function learn(box, E) { for (const x of E.learn || []) { const r = row(box, 'vi-lr'); const a = r.s.appendChild(el('div', 'vi-ia')); a.appendChild(el('b', '', x.name)); a.appendChild(el('div', 'vi-w', x.say)); r.in.appendChild(el('p', '', x.more)); links(r.in, x); } }
+  function videos(box, E) {
+    if (!E.videos.length) box.appendChild(el('p', 'vi-w', 'No new video that day.'));
+    for (const v of E.videos) { const r = row(box, 'vi-vr'), n = NOTE[v.watched] || NOTE.notes, a = r.s.appendChild(el('div', 'vi-ia')); a.appendChild(el('b', '', v.title)); const w = a.appendChild(el('div', 'vi-w')); w.appendChild(el('i', 'vi-dot is-' + n[0])); w.appendChild(el('span', '', `${n[1]}${v.sec ? ', ' + Math.round(v.sec / 60) + ' min' : ''}`));
+      r.in.appendChild(el('p', '', v.gist)); const w2 = r.in.appendChild(el('div', 'vi-ls')), b = w2.appendChild(el('button', '', 'Open the video')); b.type = 'button'; b.addEventListener('click', () => link('https://www.youtube.com/watch?v=' + encodeURIComponent(v.id))); }
+  }
+  function foot(s, E) {
+    const m = s.appendChild(el('details', 'bt-more')), R = E.record; m.appendChild(el('summary', '', 'How far to trust it')); const P = [];
+    if (R && R.ended > 0) P.push(`Since ${day(R.since)}, ${R.reached} of their ${R.ended} finished ideas with a target reached it (${Math.round(100 * R.reached / R.ended)}%).`);
+    P.push('They rarely give a stop, so their losses are hard to count.', 'It says what they think. It is not advice, and the app does not follow it.', '"Watched in full" means Gemini took in every second, picture and sound.', 'Summary by Claude, prices live from eToro. It can hold mistakes: watch the moment itself before you rely on it.'); for (const p of P) m.appendChild(el('p', 'bt-p', p));
+    const B = (D.before || []).filter((d) => d !== E.date).slice(0, 6), all = E === D ? B : [D.date, ...B]; if (!all.length) return; const w = s.appendChild(el('div', 'vi-days')); w.appendChild(el('span', '', E === D ? 'Earlier' : 'Other days'));
+    for (const d of all) { const b = w.appendChild(el('button', '', day(d))); b.type = 'button'; b.addEventListener('click', async () => { if (d !== D.date && !days.has(d)) { b.disabled = true; const j = await window.SRSync.getFile(`vi/days/${d}.json`).catch(() => null); if (!b.isConnected) return; if (!good(j)) { b.textContent = 'not read'; return; } days.set(d, j); } open(d); }); }
+  }
+  window.SRVi = { load, card, open, stand, data: () => D, _set: (d) => { D = good(d) ? d : null; at = Date.now(); } };
+})();
