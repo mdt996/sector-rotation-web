@@ -47,7 +47,8 @@
   const lines = new Map();
   function line(id) {
     if (!on()) return null; const k = kindOf(id), key = k + (k === 'us' ? '' : id + '/' + (O().steps(id) || []).length); if (lines.has(key)) return lines.get(key);
-    const f = k === 'us' ? (t) => at(t) : (t, price) => O().at(id, k, t, price); f.label = k === 'us' ? 'US Shiller P/E' : k === 'pe' ? 'P/E' : 'Shiller P/E'; f.kind = k; lines.set(key, f); return f;
+    const f = k === 'us' ? (t) => at(t) : (t, price) => O().at(id, k, t, price); f.all = (rows) => { if (k === 'us') return rows.map((r) => at(r.t)); const ok = O().trust(rows, true); return rows.map((r, i) => (ok[i] ? O().at(id, k, r.t, r.close) : null)); };   // a whole chart's candles: { t, open, high, low, close }
+    f.label = k === 'us' ? 'US Shiller P/E' : k === 'pe' ? 'P/E' : 'Shiller P/E'; f.kind = k; lines.set(key, f); return f;
   }
   const short = (sym) => String(sym || '').replace(/\.US$/, '');
 
@@ -88,7 +89,7 @@
     const x = val(k, id); s.appendChild(el('div', 'cp-c', x == null ? O().why(id, k) : k === 'pe' ? 'Its price over its earnings of the last four quarters' : 'Its price over its average yearly earnings of ten years, after inflation'));
     const g = s.appendChild(el('div', 'cp-gb')), R = s.appendChild(el('div')); g.appendChild(el('div', 'cp-w', 'Reading its prices…'));
     window.SRLive.candles(id, 'OneWeek', 1000, 2).then((rows) => {
-      if (!g.isConnected) return; const W = 7 * DAY, L = rows.filter((r) => r.close > 0).map((r) => ({ t: Math.min(Date.now(), r.t + W - DAY), p: r.close })), P = L.map((r) => [r.t, O().at(id, k, r.t, r.p)]).filter((p) => p[1] != null);
+      if (!g.isConnected) return; const W = 7 * DAY, ok = O().trust(rows, true), L = rows.filter((r, i) => ok[i] && r.close > 0).map((r) => ({ t: Math.min(Date.now(), r.t + W - DAY), p: r.close })), P = L.map((r) => [r.t, O().at(id, k, r.t, r.p)]).filter((p) => p[1] != null);
       g.replaceChildren(); if (P.length < 26) { g.classList.add('is-none'); g.appendChild(el('div', 'cp-w', P.length ? 'Under half a year of figures: nothing to draw yet.' : 'No past figure to draw.')); return; }
       const V = P.map((p) => p[1]).sort((a, b) => a - b), mid = V[V.length >> 1], y0 = new Date(P[0][0]).getUTCFullYear(); graphOwn(g, P, mid, x, sym, k);
       if (x != null) row(R, 'Dearer than in', Math.min(99, Math.round(100 * V.filter((v) => v < x).length / V.length)) + `% of weeks since ${y0}`);

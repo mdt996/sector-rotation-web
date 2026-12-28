@@ -588,6 +588,7 @@
       if (dead || my !== qSeq) return;
       qBox.classList.remove('is-loading');
       if (!rows || rows.length < 2) { qPts = null; qHead.textContent = ''; qBox.replaceChildren(el('div', 'av-qnote', 'No prices from eToro for this period.')); return; }
+      if (/Day|Week/.test(r.iv) && window.SROwn) rows = window.SROwn.sound(rows);   // build 201: eToro's old faults (Apple before 2013) made "+57,312% since 2007"
       const end = rows[rows.length - 1].t; let from = r.ytd ? Date.UTC(new Date().getUTCFullYear(), 0, 1) : end - r.span;
       if (r.day) for (let i = rows.length - 1; i > 0 && rows[i].t > from; i--) if (rows[i].t - rows[i - 1].t > 3 * 36e5) { from = rows[i].t; break; }   // a market that closes at night: its last session only
       // the line follows the closes; each point also keeps its candle's real high and low, for the highest and lowest prices of the period
@@ -609,7 +610,7 @@
       const baseY = base >= lo && base <= hi ? `<line class="av-qbase" x1="0" x2="${W}" y1="${y(base).toFixed(1)}" y2="${y(base).toFixed(1)}"/>` : '';
       // the Shiller P/E over the same days (the company's own, or the market's), from three months up, on a scale of its own: a small move stays small
       let capePath = ''; const capeL = window.SRCape ? window.SRCape.line(inst.id) : null; if (capeL && pts[n - 1].t - pts[0].t > 80 * 864e5) {
-        const c = pts.map((p) => capeL(p.t, p.v)), k = c.filter((v) => v != null); if (k.length > 1) { const a = Math.min(...k), b = Math.max(...k), m = (a + b) / 2, h = Math.max((b - a) / 2, m * 0.25), yc = (v) => padT + (m + h - v) / (2 * h) * (H - padT - padB); let pen = false;
+        const c = capeL.all(pts.map((p) => ({ t: p.t, close: p.v, high: p.h, low: p.l }))), k = c.filter((v) => v != null); if (k.length > 1) { const a = Math.min(...k), b = Math.max(...k), m = (a + b) / 2, h = Math.max((b - a) / 2, m * 0.25), yc = (v) => padT + (m + h - v) / (2 * h) * (H - padT - padB); let pen = false;
           capePath = `<path class="cp-q" d="${c.map((v, i) => { if (v == null) { pen = false; return ''; } const z = `${pen ? 'L' : 'M'}${x(i).toFixed(1)},${yc(v).toFixed(1)}`; pen = true; return z; }).join('')}"/>`; } }
       qBox.dataset.cape = capePath ? capeL.kind : '';
       qBox.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${inst.symbol} price ${r.k}"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity="0.22"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>${baseY}${capePath}<path d="${line}L${x(n - 1).toFixed(1)},${H}L${x(0).toFixed(1)},${H}Z" fill="url(#${gid})"/><path d="${line}" fill="none" stroke="${col}" stroke-width="1.8" stroke-linejoin="round"/>${pill(iHi, hi, false)}${pill(iLo, lo, true)}<g class="av-qcross" visibility="hidden"><line y1="0" y2="${H}"/><circle r="4" fill="${col}"/></g></svg>`;

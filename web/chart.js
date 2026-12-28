@@ -1155,7 +1155,7 @@
       }
       // build 199, 201: the Shiller P/E (cape.js), a thin line on a scale of its own that never makes a small move look large
       if (capeOf && frame.sec >= 86400) {
-        const v = t.map((x, i) => capeOf(Math.min(Date.now(), (x + (frame.month ? 30 * 86400 : frame.sec)) * 1000), c[i]));
+        const v = capeOf.all(bars.map((b) => ({ t: Math.min(Date.now(), (b.time + (frame.month ? 30 * 86400 : frame.sec)) * 1000), open: b.open, high: b.high, low: b.low, close: b.close })));
         if (v.some((x) => x != null)) {
           S.cape = chart.addSeries(LW().LineSeries, { color: dark() ? '#E3B341' : '#9A6700', lineWidth: 1.5, priceScaleId: 'cape', priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
             autoscaleInfoProvider: (base) => { const r = base(); if (!r || !r.priceRange) return r; const { minValue: a, maxValue: b } = r.priceRange, m = (a + b) / 2, h = Math.max((b - a) / 2, m * 0.25); return { priceRange: { minValue: m - h, maxValue: m + h } }; } }, 0);
