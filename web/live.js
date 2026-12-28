@@ -150,7 +150,7 @@
       if (r && r.status === 200) {
         const j = JSON.parse(r.body), at = Date.now(), b = (v) => (v === true || v === 'true' ? true : v === false || v === 'false' ? false : undefined);
         for (const it of (j && j.items) || []) { const id = +it.instrumentId, dp = it.dailyPriceChange == null || it.dailyPriceChange === '' ? NaN : +it.dailyPriceChange, q = quotes.get(id);
-          MK.m.set(id, { open: b(it.isExchangeOpen), tradable: b(it.isActiveInPlatform) === false ? false : b(it.isCurrentlyTradable), delisted: b(it.isDelisted), at,   // switched off on eToro: not tradable
+          MK.m.set(id, { open: b(it.isExchangeOpen), tradable: b(it.isCurrentlyTradable), idle: b(it.isActiveInPlatform) === false, delisted: b(it.isDelisted), at,   // idle: see marketOf
             chg: Number.isFinite(dp) && Math.abs(dp) < 90 ? dp / 100 : null, px0: q && q.price > 0 ? q.price : null }); }
         for (const id of ids) { MK.want.delete(id); if (!MK.m.has(id)) MK.m.set(id, { at }); }
         for (const f of marketSeen) { try { f(); } catch (e) { /* the next one */ } }
@@ -172,8 +172,11 @@
     id = +id;
     const q = quotes.get(id), f = MK.m.get(id) || {}, s = STREAM.open.has(id) ? STREAM.open.get(id) : undefined, coin = id >= 100000 && id < 200000;
     const fresh = !!(q && Date.now() - q.at < 120000);
-    const open = coin ? true : s !== undefined ? s : fresh ? true : f.open;
-    return { open, tradable: f.tradable, delisted: f.delisted, at: q ? q.at : null, fresh };
+    // build 204: eToro says "not active" both of a share it switched off and of a whole exchange after its hours (Intesa at 19:07, two hours after Milan
+    // closed, was said to be "not tradable"): switched off only when its last price is over five days old; before that its market is closed
+    const idle = !!f.idle && !fresh, off = idle && !!q && Date.now() - q.at > 5 * 864e5;
+    const open = coin ? true : s !== undefined ? s : fresh ? true : idle ? false : f.open;
+    return { open, tradable: off ? false : f.tradable, delisted: f.delisted, at: q ? q.at : null, fresh };
   }
   // how long ago, in words a person reads at a glance: "3 min", "5 h", "2 days (Fri 22:00)"
   function agoText(t) {
@@ -467,7 +470,7 @@
     // The page's parts one tap away (Matteo, 24 Nov 2026: "so that info are easier to reach"): a row of names between the chart and
     // the details, which stays on top while they scroll. Only the parts this asset has; not on the wide two-column page.
     const jump = page.insertBefore(el('nav', 'av-jump'), side); jump.setAttribute('aria-label', 'Parts of this page'); jump.hidden = true;
-    let bookBox = null, obk = null;   // a coin's order book on Revolut X (obook.js, build 189): the part Book
+    let capeV = null, bookBox = null, obk = null;   // a coin's order book on Revolut X (obook.js, build 189): the part Book
     // Build 181 (Matteo, 6 Dec 2026: less text, "show one line, and open the rest on a tap"): the row is now TABS: one part shown
     // at a time (Signal first), the others a tap away; the choice holds while the app runs (`avPartNow`). On the wide two-column
     // page, or with `sr.avParts` = "all" (the UI checks' pages, written before this build), every part shows as before.
@@ -480,6 +483,7 @@
       // choice itself is kept, so the signal shows once it is drawn
       const cur = parts.some(([t]) => t === avPartNow) ? avPartNow : parts.length ? parts[0][0] : null;
       for (const [t, e] of cand) if (e) e.classList.toggle('av-off', !all && t !== cur && parts.some(([x]) => x === t));
+      if (capeV) capeV.classList.toggle('av-off', gauge.hidden || gauge.classList.contains('av-off'));   // build 204: a line of the Value part
       const sig = parts.map((x) => x[0]).join() + '|' + (all ? '*' : cur); if (jump.dataset.sig === sig) return; jump.dataset.sig = sig; jump.replaceChildren(); jump.hidden = parts.length < 3;
       jump.setAttribute('role', all ? 'navigation' : 'tablist'); jump.classList.toggle('is-tabs', !all);
       for (const [t, e] of parts) {
@@ -663,6 +667,7 @@
     // the value as a picture instead of two lines of figures: the band from bear to bull, the base, and where the price stands
     // the fair value at the top of the page's details, right under the signal (the audit of 24 Nov 2026: it sat under the technical lists)
     const gauge = side.insertBefore(el('div', 'fv-g'), aboutBox); gauge.hidden = true;
+    if (window.SRCape && !opts.embed) { capeV = side.insertBefore(window.SRCape.valueRow(inst), aboutBox); capeV.classList.add('av-off'); }
     const paintGauge = (fv, px) => {
       if (!fv && fairWhy) { gauge.hidden = false; if (gauge.dataset.key !== fairWhy) { gauge.dataset.key = fairWhy; gauge.replaceChildren(el('div', 'fv-g-none', fairWhy)); gauge.removeAttribute('role'); gauge.removeAttribute('aria-label'); gauge.title = ''; } return; }
       gauge.hidden = !fv || !(px > 0); if (gauge.hidden) return;
@@ -719,10 +724,11 @@
     // build 183: the time frames behind one button at the start of the chart's tools ("1D ▾"); their row opens above the tools and
     // closes once a frame is chosen. In the full view the row shows as before.
     const frameBtn = el('button', 'ch-btn av-frbtn'); frameBtn.type = 'button'; frameBtn.setAttribute('aria-haspopup', 'true'); frameBtn.setAttribute('aria-expanded', 'false');
-    const syncFrameBtn = () => { frameBtn.textContent = frame.k + ' ▾'; frameBtn.setAttribute('aria-label', 'Time frame: ' + frame.k); frameBtn.title = 'Time frame'; };
+    const syncFrameBtn = () => { frameBtn.replaceChildren(el('small', '', 'Candles '), document.createTextNode(frame.k + ' ▾')); frameBtn.setAttribute('aria-label', 'Time frame: ' + frame.k); frameBtn.title = 'Time frame'; };
     const openFrames = (on) => { if (ch.isFull && ch.isFull()) return; frames.hidden = !on; frameBtn.setAttribute('aria-expanded', String(on)); if (chFit) chFit(); };
     frameBtn.addEventListener('click', () => openFrames(frames.hidden));
     if (ch.lead) { ch.lead(frameBtn); frames.hidden = true; } syncFrameBtn();
+    const capeTool = window.SRCape ? ch.addTool('ratio', 'Shiller P/E', () => window.SRCape.setOn(!window.SRCape.on())) : null;   // build 204: off until asked for, one switch in the chart's tools
     let liqMap = null;
     if (coinLike) liqOf(inst.symbol).then((m) => { if (dead || !m) return; liqMap = m; ch.setLiq(m); drawTA(); }).catch(() => {});
     if (coinLike && window.SROBook && !opts.embed) { bookBox = side.insertBefore(el('section', 'av-book'), gauge); try { obk = window.SROBook.part(bookBox, inst); } catch (e) { bookBox.hidden = true; } }
@@ -930,7 +936,7 @@
         : q ? `Market open · Live · ${streaming() ? 'streaming' : `prices every ${views.size ? 3 : 10} s (${streamWhy()})`}` : hasKeys() ? 'Waiting for a live price…' : 'Add eToro keys in Settings for live prices.';
       sub.textContent = status;
       sub.title = q ? `Price time: ${new Date(q.at).toLocaleTimeString()}${lastLoad ? ` · chart in ${(lastLoad.ms / 1000).toFixed(1)} s${lastLoad.quick ? ' from this device' : ''}` : ''}` : '';
-      sub.className = 'av-sub' + (q && !stale ? ' is-live' : stale ? ' is-stale' : ''); dot.className = 'av-dot' + (q && !stale ? ' is-live' : stale ? ' is-stale' : ''); dot.title = status;
+      sub.className = 'av-sub' + (q && !stale ? ' is-live' : stale && !(ML && ML.k === 'closed' && !missed) ? ' is-stale' : ''); dot.className = 'av-dot' + (q && !stale ? ' is-live' : stale && !(ML && ML.k === 'closed' && !missed) ? ' is-stale' : ''); dot.title = status;
     }
     // the S&P 500's candles of the same size, for the strength line (kept 5 minutes per size; not for the index itself and its fund)
     const benchKept = new Map();
@@ -1031,7 +1037,7 @@
       if (buy && ln) { const d = /^(BUY|SELL) (\d{1,2} \w{3})/.exec(ln.textContent), w = /Worked (\d+(?:\.\d+)?)%/.exec(verdictEl.textContent), lv = /, (\d+)% live/.exec(verdictEl.textContent); chip = (d ? d[1] + ' ' + d[2] : 'BUY') + (w ? ` · ${Math.round(+w[1])}%` : '') + (lv ? ` · live ${lv[1]}%` : ''); }
       else if (txt) chip = 'No signal' + (m ? ` · ${m[1]}/${m[2]}` : '');
       miniEl.replaceChildren(el('b', '', frame.k), el('span', 'av-mini-text', chip));
-      miniEl.title = txt; miniEl.setAttribute('aria-label', txt + '. View signal details'); miniEl.className = 'av-mini' + (buy ? ' is-buy' : '');
+      miniEl.title = txt; miniEl.setAttribute('aria-label', txt + '. View signal details'); miniEl.className = 'av-mini' + (buy ? ' is-buy' : ' is-none');
       const was = miniEl.hidden; miniEl.hidden = !txt; if (was !== miniEl.hidden && chFit) chFit();
     }
     // the model's live record (screen.js live: scan.json): the strong signals' own once 100 have ended, else all buy signals; none under 100
@@ -1402,9 +1408,9 @@
       if (drawErr) failed('The chart could not be drawn (' + drawErr + '). Tell me this message.', false);
       try { liveCandle(); header(); facts(); } catch (e) { if (window.console) console.error(e); }
     }
-    const capeSync = () => { if (!window.SRCape || dead) return; capeQ.sync(); capeC.sync(); ch.setCape(window.SRCape.line(inst.id)); };
+    const capeSync = () => { if (!window.SRCape || dead) return; capeQ.sync(); capeC.sync(); if (capeV) capeV.sync(); capeTool.setAttribute('aria-pressed', String(window.SRCape.on())); ch.setCape(window.SRCape.line(inst.id)); };
     const capeOff = window.SRCape ? window.SRCape.onChange(() => { capeSync(); if (mode === 'quick') qDraw(); }) : null; if (window.SRCape) { want(who + '-cape', [window.SRCape.SPX]); capeSync(); if (window.SROwn) window.SROwn.load(inst.id, () => { if (dead) return; capeSync(); if (mode === 'quick') qDraw(); }); }
-    const tick = () => { if (dead) return; if (capeQ) { capeQ.sync(); capeC.sync(); } liveCandle(); renderComparison(); header(); facts(); if (mode === 'quick' && qHover == null && Date.now() - qAt > 2000) qDraw(); };
+    const tick = () => { if (dead) return; if (capeQ) { capeQ.sync(); capeC.sync(); if (capeV) capeV.sync(); } liveCandle(); renderComparison(); header(); facts(); if (mode === 'quick' && qHover == null && Date.now() - qAt > 2000) qDraw(); };
     ticks.add(tick);
     want(who, [inst.id]);
     setMode(mode);

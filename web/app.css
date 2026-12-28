@@ -2088,9 +2088,6 @@ button.bk-tr { cursor: pointer; }
 .ch.is-compact .ch-tools > .ch-range { flex: none; margin: 0 4px 0 2px; padding: 0; gap: 2px; }
 .ch.is-compact .ch-viewbtn { min-height: 30px; padding: 2px 4px 2px 7px; gap: 3px; font-size: 13px; }
 .ch.is-compact .ch-tools .ch-btn.ch-liqbtn { padding: 0 6px; font-size: 12.5px; } .ch.is-compact .ch-tools .ch-btn.ch-liqbtn svg { display: none; }   /* the word alone in the row */
-.ch.is-compact .ch-tools .ch-dates { display: inline-grid; place-items: center; width: 30px; min-height: 30px; padding: 0; border: 0; background: none; color: var(--color-fg-muted); }
-.ch.is-compact .ch-dates > svg { width: 18px; height: 18px; }
-.ch.is-compact .ch-dates-w { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ch:not(.is-compact) .ch-dates > svg { display: none; }
 .ch-vsimple { display: grid; gap: 1px; width: 100%; text-align: left; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--color-border-line); background: none; color: var(--color-fg); font: inherit; cursor: pointer; }
 .ch-vsimple b { font-size: 14px; } .ch-vsimple small { font-size: 12px; color: var(--color-fg-muted); }
@@ -2281,3 +2278,20 @@ summary.bt-gh .bt-n::after, .bt-more > summary::after { content: ''; flex: none;
 .vi-tr { position: relative; height: 42px; margin: 6px 0 12px; } .vi-line { position: absolute; inset-inline: 0; top: 12px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--color-fg) 14%, transparent); } .vi-mk { position: absolute; top: 6px; width: 3px; height: 16px; margin-left: -1.5px; border-radius: 2px; background: var(--color-fg-muted); } .vi-mk.is-stop { background: var(--color-bad); } .vi-mk.is-target { background: var(--color-ok); }
 .vi-mk small { position: absolute; top: 19px; left: 50%; transform: translateX(-50%); font-size: 11.5px; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--color-fg-muted); } .vi-mk small.is-l { left: 0; transform: none; } .vi-mk small.is-r { left: auto; right: 0; transform: none; } .vi-now { position: absolute; top: 7px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; border: 2px solid var(--color-panel); background: var(--color-fg); }
 .vi-days { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; } .vi-days span { font-size: 13px; color: var(--color-fg-muted); }
+
+/* build 204: the page's chart: four things in its row, every other tool behind "Tools", with its name; the Shiller P/E off until asked for */
+.ch-tray { display: contents; } .ch-w, .ch-toolsbtn { display: none; }
+.ch.is-compact .ch-tools { position: relative; z-index: 9; overflow: visible; gap: 6px; }
+.ch.is-compact .ch-tools > .ch-range { margin: 0; }
+.ch.is-compact .ch-tools .ch-btn.av-frbtn, .ch.is-compact .ch-viewbtn, .ch.is-compact .ch-toolsbtn, .ch.is-compact .ch-tools .ch-btn.ch-liqbtn { min-height: 36px; height: 36px; padding: 0 10px; border: 1px solid var(--color-border-line); border-radius: 10px; font-size: 13.5px; font-weight: 700; }
+.ch.is-compact .ch-tools .ch-btn.av-frbtn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; } .av-frbtn small { font-size: 12.5px; font-weight: 600; color: var(--color-fg-muted); } .ch-tools:has(> .ch-liqbtn:not([hidden])) > .av-frbtn small { display: none; }
+.ch.is-compact .ch-toolsbtn { display: inline-flex; align-items: center; gap: 6px; margin-inline-start: auto; background: none; color: var(--color-fg); font-family: inherit; cursor: pointer; } .ch-toolsbtn svg { width: 17px; height: 17px; color: var(--color-fg-muted); } .ch-toolsbtn[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+.ch.is-compact .ch-tools > .ch-btn[data-k="full"] { flex: none; width: 36px; max-width: none; height: 36px; }
+.ch.is-compact .ch-tray { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; box-sizing: border-box; width: min(100%, 340px); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 10px; border: 1px solid var(--color-border-line); border-radius: 18px; background: var(--color-panel); box-shadow: 0 12px 32px rgba(0, 0, 0, .45); }
+.ch.is-compact .ch-tray:not(.is-open) { display: none; }
+.ch.is-compact .ch-tray > .ch-btn:not([hidden]), .ch.is-compact .ch-tray > .ch-dates { display: grid; justify-items: center; align-content: center; gap: 5px; width: auto; max-width: none; min-width: 0; height: 66px; min-height: 66px; padding: 6px 2px; border: 1px solid transparent; border-radius: 12px; background: color-mix(in srgb, var(--color-fg) 5%, transparent); color: var(--color-fg); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.ch.is-compact .ch-tray .ch-w { display: block; } .ch.is-compact .ch-tray svg { width: 21px; height: 21px; color: var(--color-fg-muted); }
+.ch.is-compact .ch-tray > .ch-btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); } .ch.is-compact .ch-tray > .ch-btn[aria-pressed="true"] svg { color: var(--accent); }
+.ch-ovr > .av-mini.is-none { display: none; }
+.cp-sw { margin: 0 0 10px; border-top: 0; border-bottom: 1px solid var(--color-border-line); }
+.cp-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 8px 2px; border: 0; border-top: 1px solid var(--color-border-line); background: none; color: var(--color-fg-muted); font: inherit; font-size: 14px; text-align: start; cursor: pointer; } .cp-row[hidden], .cp-row.av-off { display: none; } .cp-row b { margin-inline-start: auto; font-size: 16px; color: var(--color-fg); font-variant-numeric: tabular-nums; } .cp-row i { font-style: normal; font-size: 18px; }

@@ -655,6 +655,7 @@
     outer.classList.toggle('g-two', two);
     hero(box, H);
     briefCard(box, H, st);   // build 193: first, what changed since the last look
+    if (window.SRVi) window.SRVi.card(box, card);   // build 204: high on the page (Matteo, 28 Dec 2026: "make it available in the front of the app")
     if (c0.source !== 'yahoo' && !(c0.apiKey && c0.userKey)) {
       const c = card(box, 'warn', 'Connect eToro for live prices');
       // someone new: their own eToro keys first; an account (optional) keeps them on all their phones
@@ -666,7 +667,7 @@
     if (st.P && st.P.signal && !sig) loadSignal();
     if (window.SRScreen && window.SRScreen.sectorsToday) window.SRScreen.sectorsToday(box);   // the day's sectors at a glance, red to green; a tap opens the sector fund's chart (Matteo, 27 Nov 2026)
     if (window.SRPlan && window.SRPlan.todayBlock) window.SRPlan.todayBlock(box);   // your game plan: your limits kept or broken, your planned trades against the live price (plan.js, build 161)
-    lookDeck(box); if (window.SRVi) window.SRVi.card(box, card); moversBlock(box, H, st);
+    lookDeck(box); moversBlock(box, H, st);
     verdictCard(box, H, st);
     watchCard(box, H, st);
     setupCard(box, H, st);

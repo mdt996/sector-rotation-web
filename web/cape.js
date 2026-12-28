@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   const el = (t, c, s) => { const e = document.createElement(t); if (c) e.className = c; if (s != null) e.textContent = s; return e; }, NS = 'http://www.w3.org/2000/svg';
-  const SPX = 27, DAY = 864e5, KEY = 'sr.cape', KIND = 'sr.capeKind';
+  const SPX = 27, DAY = 864e5, KEY = 'sr.capeOn', KIND = 'sr.capeKind';
   let memo = null;
   // the months, as [time of the middle of the month, ratio], and the ten years' earnings: the newer of the app's copy and the scan's
   function data() {
@@ -33,7 +33,9 @@
     let lo = 0, hi = n - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (P[m][0] <= t) lo = m; else hi = m; }
     return join(P[lo], P[hi]);
   }
-  const on = () => { try { return localStorage.getItem(KEY) !== '0'; } catch (e) { return true; } }, subs = new Set();
+  // build 204 (Matteo, 28 Dec 2026: "I am not able to remove the US shiller curve, that bothers me....add it as optional"): off until he turns it on, under a NEW
+  // key (`sr.capeOn`, never rename): line and button leave every chart together. `sr.cape` (199 to 203, on by default) is no longer read.
+  const on = () => { try { return localStorage.getItem(KEY) === '1'; } catch (e) { return false; } }, subs = new Set();
   const tell = () => { for (const f of [...subs]) { try { f(); } catch (e) { subs.delete(f); } } };
   function setOn(v) { try { localStorage.setItem(KEY, v ? '1' : '0'); } catch (e) { /* for this page only */ } tell(); }
   const f1 = (v) => v.toFixed(1), O = () => window.SROwn, KINDS = ['own', 'pe', 'us'];
@@ -55,8 +57,15 @@
   // ---- the button on a chart: the figure; a tap opens the sheet ----
   function chip(small, inst) {
     const id = inst ? +inst.id : 0, sym = short(inst && inst.symbol), b = el('button', 'cp-chip'); b.type = 'button'; const n = b.appendChild(el('span')), v = b.appendChild(el('b'));
-    b.sync = () => { const k = kindOf(id), x = val(k, id); b.hidden = x == null; if (x == null) return; const w = k === 'us' ? (small ? 'US Shiller' : 'US Shiller P/E') : k === 'pe' ? sym + ' P/E' : sym + (small ? ' Shiller' : ' Shiller P/E'); if (n.textContent !== w) n.textContent = w;
+    b.sync = () => { const k = kindOf(id), x = val(k, id); b.hidden = x == null || !on(); if (b.hidden) return; const w = k === 'us' ? (small ? 'US Shiller' : 'US Shiller P/E') : k === 'pe' ? sym + ' P/E' : sym + (small ? ' Shiller' : ' Shiller P/E'); if (n.textContent !== w) n.textContent = w;
       if (v.textContent !== f1(x)) { v.textContent = f1(x); b.setAttribute('aria-label', `${k === 'us' ? 'Shiller P/E of the US market' : `${k === 'pe' ? 'P/E' : 'Shiller P/E'} of ${sym}`}: ${f1(x)}. What it means`); } };
+    b.addEventListener('click', () => open(inst)); b.sync(); return b;
+  }
+
+  // the same figure as a line of the page's Value part, on or off alike: the way to the sheet when the charts do not show it
+  function valueRow(inst) {
+    const id = inst ? +inst.id : 0, b = el('button', 'cp-row'); b.type = 'button'; const n = b.appendChild(el('span')), v = b.appendChild(el('b')); b.appendChild(el('i', '', '›')).setAttribute('aria-hidden', 'true');
+    b.sync = () => { const k = kindOf(id), x = val(k, id); b.hidden = x == null; if (x == null) return; const w = k === 'us' ? 'Shiller P/E of the US market' : k === 'pe' ? 'P/E' : 'Shiller P/E'; if (n.textContent !== w) n.textContent = w; if (v.textContent !== f1(x)) v.textContent = f1(x); };
     b.addEventListener('click', () => open(inst)); b.sync(); return b;
   }
 
@@ -65,8 +74,8 @@
     if (!data() || !window.SRPlan) return; const id = inst && inst.id && O() && O().rec(inst.id) ? +inst.id : 0, sym = short(inst && inst.symbol);
     window.SRPlan.sheet(id ? `${sym}, price and earnings` : 'Shiller P/E, US market', 'ck-sheet cp-sheet', (s) => {
       const tabs = id ? s.appendChild(el('div', 'cp-k')) : null, box = s.appendChild(el('div', 'cp-box')); let k = id ? kindOf(id) : 'us';
-      const draw = () => { box.replaceChildren(); if (k === 'us') market(box, !!id); else own(box, id, sym, k);
-        const sw = box.appendChild(el('label', 'cp-sw')); sw.appendChild(el('span', '', 'Its line on the charts')); const c = sw.appendChild(el('input')); c.type = 'checkbox'; c.checked = on(); c.addEventListener('change', () => setOn(c.checked)); more(box, k, id, sym); };
+      const sw = s.insertBefore(el('label', 'cp-sw'), tabs || box); sw.appendChild(el('span', '', 'Show it on the charts')); const c = sw.appendChild(el('input')); c.type = 'checkbox'; c.checked = on(); c.addEventListener('change', () => setOn(c.checked));   // build 204: first in the sheet, it was at its end
+      const draw = () => { box.replaceChildren(); if (k === 'us') market(box, !!id); else own(box, id, sym, k); more(box, k, id, sym); };
       if (tabs) { tabs.setAttribute('role', 'tablist'); for (const [q, name] of [['own', 'Shiller P/E'], ['pe', 'P/E'], ['us', 'US Shiller P/E']]) { const x = val(q, id), b = tabs.appendChild(el('button', q === k ? 'is-on' : '')); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(q === k)); b.appendChild(el('b', '', x == null ? '—' : f1(x))); b.appendChild(el('span', '', name));
         b.addEventListener('click', () => { k = q; for (const y of tabs.children) { y.classList.toggle('is-on', y === b); y.setAttribute('aria-selected', String(y === b)); } setKind(q); draw(); }); } }
       draw();
@@ -124,5 +133,5 @@
     for (const [a, z, name] of [[1928, 1931, '1929'], [1998, 2002, '1999']]) { const m = P.filter((p) => p[0] >= Date.UTC(a, 0, 1) && p[0] < Date.UTC(z, 0, 1)).reduce((q, p) => (p[1] > q[1] ? p : q), [0, 0]); if (m[1]) add('text', { x: x(m[0]) - 4, y: y(m[1]) + 9, 'text-anchor': 'end' }, `${name}: ${Math.round(m[1])}`); }
     add('circle', { cx: W - 5, cy: y(nowV), r: 4, class: 'cp-d' }); add('text', { x: 0, y: H - 2 }, '1881'); add('text', { x: W, y: H - 2, 'text-anchor': 'end' }, 'now');
   }
-  window.SRCape = { data, now, at, on, setOn, setKind, kindOf, line, val, onChange: (f) => { subs.add(f); return () => subs.delete(f); }, chip, open, SPX };
+  window.SRCape = { data, now, at, on, setOn, setKind, kindOf, line, val, onChange: (f) => { subs.add(f); return () => subs.delete(f); }, chip, valueRow, open, SPX };
 })();

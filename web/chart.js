@@ -28,6 +28,8 @@
     cal: '<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
     liq: '<path d="M21 5h-8M21 9.5H5M21 14h-11M21 18.5h-5"/>',
     mine: '<circle cx="12" cy="12" r="8.5"/><path d="M9.5 16.5v-9h3a2.6 2.6 0 0 1 0 5.2h-3M12.6 12.7l2.6 3.8"/>',
+    sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+    ratio: '<path d="M6 18L18 6"/><circle cx="7.5" cy="7.5" r="2.5"/><circle cx="16.5" cy="16.5" r="2.5"/>',
     draw: '<path d="M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10z"/><path d="M13.5 6.5l3 3"/>',
     ray: '<path d="M4 18L21 5"/><circle cx="4" cy="18" r="2"/><circle cx="11" cy="12.7" r="2"/>',
     vline: '<path d="M12 3v18"/><circle cx="12" cy="12" r="2"/>',
@@ -160,27 +162,37 @@
     const setData = (k, v) => { v = String(v); if (root.dataset[k] !== v) root.dataset[k] = v; };   // build 182: a data attribute written only when it changes
     const slot = root.appendChild(el('div', 'ch-slot'));   // name, price and timeframes, shown in full view
     const tools = root.appendChild(el('div', 'ch-tools'));
-    const btn = (k, title) => { const b = tools.appendChild(el('button', 'ch-btn')); b.type = 'button'; b.title = title; b.setAttribute('aria-label', title); b.innerHTML = svg(ICON[k]); b.dataset.k = k; return b; };
-    const bCursor = btn('cursor', 'Move and zoom'), bMeasure = btn('measure', 'Measure'), bDraw = btn('draw', 'Draw a line or a zone'); bDraw.setAttribute('aria-expanded', 'false');
+    // build 204 (Matteo, 28 Dec 2026: "the overall layout and the chart are still not very user friendly"): on the page's chart (compact) the row keeps four things
+    // (candle size, view, Tools, full view); every other tool is in a small panel behind "Tools", each with its name. In the full view and on
+    // the other charts the tray is no box at all (display: contents): the row is the one of before
+    const tray = el('div', 'ch-tray'), into = { at: tools };
+    const btn = (k, title, word) => { const b = into.at.appendChild(el('button', 'ch-btn')); b.type = 'button'; b.title = title; b.setAttribute('aria-label', title); b.innerHTML = svg(ICON[k]); b.dataset.k = k; if (word) b.appendChild(el('span', 'ch-w', word)); return b; };
+    const bCursor = btn('cursor', 'Move and zoom'); tools.appendChild(tray); into.at = tray;
+    const bMeasure = btn('measure', 'Measure', 'Measure'), bDraw = btn('draw', 'Draw a line or a zone', 'Draw'); bDraw.setAttribute('aria-expanded', 'false');
     const drawBar = root.appendChild(el('div', 'ch-drawbar')); drawBar.hidden = true; drawBar.setAttribute('role', 'toolbar'); drawBar.setAttribute('aria-label', 'Drawing tools');
     const dbtn = (k, label, title) => { const b = drawBar.appendChild(el('button', 'ch-dbtn')); b.type = 'button'; b.dataset.k = k; b.title = title; b.innerHTML = svg(ICON[k]); b.appendChild(el('span', '', label)); b.setAttribute('aria-pressed', 'false'); return b; };
     dbtn('trend', 'Trend', 'Trend line'); dbtn('pen', 'Pen', 'Draw freehand, like with a pen'); dbtn('ray', 'Ray', 'A line that runs on past its second point'); dbtn('hline', 'Level', 'Horizontal line at a price'); dbtn('vline', 'Date', 'Vertical line on a day'); dbtn('rect', 'Zone', 'A zone between two prices and two days'); dbtn('fib', 'Fibonacci', 'Fibonacci retracement');
-    tools.appendChild(el('span', 'ch-sep'));
-    const bCompare = opts.onCompare ? btn('compare', 'Compare assets') : null;
+    tray.appendChild(el('span', 'ch-sep'));
+    const bCompare = opts.onCompare ? btn('compare', 'Compare assets', 'Compare') : null;
     if (bCompare) { bCompare.addEventListener('click', opts.onCompare); bCompare.setAttribute('aria-expanded', 'false'); }
     // your own buys and sells on Revolut, on the chart or not with one tap (shown only when you traded this asset)
-    const bMine = btn('mine', 'My trades on Revolut'); bMine.hidden = true; bMine.classList.add('ch-mine');
+    const bMine = btn('mine', 'My trades on Revolut', 'My trades'); bMine.hidden = true; bMine.classList.add('ch-mine');
     bMine.setAttribute('aria-pressed', String(!!ind.mine));
     bMine.addEventListener('click', () => { ind.mine = !ind.mine; lsSet('sr.ind3', ind); bMine.setAttribute('aria-pressed', String(ind.mine)); hint.textContent = ind.mine ? 'Your trades on Revolut: B bought, S sold.' : ''; redraw(); });
     // build 182 (Matteo, 6 Dec 2026: "I don't understand where is the liquidation map for cryptos"): the map was a layer the Levels and
     // Full views switched on, and charts open in Clean, so nobody saw it. Now a coin's chart has its own button with the word on it
     // (shown once a map is read), on or off in every view and kept on this device (sr.liqOn, NEW KEY, never rename); the views leave it
     let liqOn = lsGet('sr.liqOn', false) === true;
-    const bLiq = btn('liq', 'Liquidation map (estimate)'); bLiq.hidden = true; bLiq.classList.add('ch-liqbtn'); bLiq.appendChild(el('span', '', 'Liquidations'));
+    const bLiq = btn('liq', 'Liquidation map (estimate)'); bLiq.hidden = true; bLiq.classList.add('ch-liqbtn'); bLiq.appendChild(el('span', '', 'Liquidations')); tools.insertBefore(bLiq, tray.nextSibling);
     bLiq.setAttribute('aria-pressed', String(liqOn));
     bLiq.addEventListener('click', () => { liqOn = !liqOn; lsSet('sr.liqOn', liqOn); bLiq.setAttribute('aria-pressed', String(liqOn)); redraw(); });
 
-    const bInd = btn('ind', 'Indicators'), bUndo = btn('undo', 'Undo last drawing'), bClear = btn('clear', 'Clear drawings'), bFull = btn('full', 'Fullscreen');
+    const bInd = btn('ind', 'Indicators', 'Indicators'); into.at = tools;
+    const bTools = el('button', 'ch-toolsbtn'); bTools.type = 'button'; bTools.setAttribute('aria-expanded', 'false'); bTools.innerHTML = svg(ICON.sliders); bTools.appendChild(el('span', '', 'Tools')); tools.appendChild(bTools);
+    const openTray = (v) => { tray.classList.toggle('is-open', v); bTools.setAttribute('aria-expanded', String(v)); };
+    bTools.addEventListener('click', () => openTray(!tray.classList.contains('is-open')));
+    tray.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && b.getAttribute('aria-pressed') == null || (b && (b === bMeasure || b === bDraw || b === bInd))) openTray(false); });   // a tool closes the panel, a switch (it has a pressed state) leaves it open
+    const bUndo = btn('undo', 'Undo last drawing'), bClear = btn('clear', 'Clear drawings'), bFull = btn('full', 'Fullscreen');
     const bClose = el('button', 'ch-close'); bClose.append(el('span', '', '✕'), el('span', 'ch-close-w', ' Close')); bClose.type = 'button'; bClose.setAttribute('aria-label', 'Close the full view'); tools.insertBefore(bClose, tools.firstChild);   // the way back from the full view, always first in the bar
     const hint = root.appendChild(el('div', 'ch-hint', ''));
     const noteEl = root.appendChild(el('div', 'ch-note'));   // in full view: what the tapped line or level is
@@ -1056,10 +1068,11 @@
     bInd.addEventListener('click', () => { menu.hidden = !menu.hidden; bInd.setAttribute('aria-pressed', String(!menu.hidden)); });
     // the indicators list closes with a tap anywhere outside it (or Escape), as menus do
     const outside = (e) => {
+      if (tray.classList.contains('is-open') && !tray.contains(e.target) && !bTools.contains(e.target)) openTray(false);
       if (!viewMenu.hidden && !viewMenu.contains(e.target) && !viewButton.contains(e.target)) openViews(false);
       if (menu.hidden || menu.contains(e.target) || bInd.contains(e.target)) return; menu.hidden = true; bInd.setAttribute('aria-pressed', 'false');
     };
-    const escape = (e) => { if (e.key !== 'Escape') return; if (sel != null || tool !== 'cursor') { setTool('cursor'); select(null); openDraw(false); e.stopPropagation(); return; } if (!viewMenu.hidden) { openViews(false); e.stopPropagation(); } if (!menu.hidden) { menu.hidden = true; bInd.setAttribute('aria-pressed', 'false'); e.stopPropagation(); } };
+    const escape = (e) => { if (e.key !== 'Escape') return; if (sel != null || tool !== 'cursor') { setTool('cursor'); select(null); openDraw(false); e.stopPropagation(); return; } if (tray.classList.contains('is-open')) { openTray(false); e.stopPropagation(); } if (!viewMenu.hidden) { openViews(false); e.stopPropagation(); } if (!menu.hidden) { menu.hidden = true; bInd.setAttribute('aria-pressed', 'false'); e.stopPropagation(); } };
     document.addEventListener('pointerdown', outside, true); document.addEventListener('keydown', escape, true);
     // height: the window in full view, the page's own height on a wide window (opts.height), else a phone-sized chart
     function sizeMain() {
@@ -1070,6 +1083,7 @@
       } else if (compact) {   // build 183: the page's chart: the view and the dates beside the time frame, at the start of the tools' row
         const at = tools.querySelector('.av-frbtn'); if (rangeBar.previousSibling !== at || rangeBar.parentNode !== tools) tools.insertBefore(rangeBar, at ? at.nextSibling : tools.firstChild);
       } else if (rangeBar.parentNode !== root) dateForm.before(rangeBar);
+      if (compact) { if (dateButton.parentNode !== tray) tray.insertBefore(dateButton, bInd); } else { openTray(false); if (dateButton.parentNode !== rangeBar) rangeBar.appendChild(dateButton); }   // build 204
       if (compact) { if (rangeStatus.parentNode !== ovl) ovl.prepend(rangeStatus); } else if (rangeStatus.parentNode !== rangeBar) rangeBar.prepend(rangeStatus);
       // held sideways: the name, the time frames and the tools share one row; when they do not fit (the Labs chart's chips), two slim rows
       root.classList.remove('is-2row');
@@ -1223,6 +1237,7 @@ slot, fit: () => { sizeMain(); }, note: (t) => { noteEl.textContent = t || ''; }
       view: () => view,
       setTrades(x) { marks = Array.isArray(x) ? x : []; redraw(); },
       setMine(x) { mine = Array.isArray(x) ? x : []; bMine.hidden = !mine.length; root.dataset.mine = String(mine.length); redraw(); },
+      addTool(k, word, tap) { into.at = tray; const b = btn(k, word, word); into.at = tools; b.setAttribute('aria-pressed', 'false'); b.addEventListener('click', tap); return b; },   // build 204: a switch of the page's own among the tools
       setCape(f) { if (f === capeOf) return; capeOf = f; if (bars.length) applyIndicators(); },
       setBench(b) { if (b === bench) return; bench = Array.isArray(b) ? b : []; if (bars.length) applyIndicators(); },
       overlay: ovl, rangeExtra,
