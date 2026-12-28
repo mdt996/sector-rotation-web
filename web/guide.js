@@ -356,7 +356,7 @@
     d.addEventListener('scroll', () => { deckX = d.scrollLeft; }, { passive: true }); d.scrollLeft = deckX;
   }
   function moversBlock(box, H, st) {
-    const M = H.filter((h) => h.value > 0 && h.ticker !== 'CASH' && h.chg != null && Math.abs(h.chg) >= 0.00005).sort((a, b) => Math.abs(b.chg) - Math.abs(a.chg)).slice(0, 3); if (!M.length) return;
+    const M = moved(H).slice(0, 3); if (!M.length) return;
     const s = box.appendChild(el('section', 'g-movers')); s.appendChild(el('h3', '', TL('movers')));
     for (const h of M) {
       const r = s.appendChild(el('button', 'g-row g-mrow')); r.type = 'button'; r.dataset.ticker = h.ticker; r.addEventListener('click', () => holdingSheet(h, st, H));
@@ -651,7 +651,6 @@
     outer.classList.toggle('g-two', two);
     hero(box, H);
     briefCard(box, H, st);   // build 193: first, what changed since the last look
-    if (window.SRVi) window.SRVi.card(box, card);   // build 204: high on the page (Matteo, 28 Dec 2026: "make it available in the front of the app")
     if (c0.source !== 'yahoo' && !(c0.apiKey && c0.userKey)) {
       const c = card(box, 'warn', 'Connect eToro for live prices');
       // someone new: their own eToro keys first; an account (optional) keeps them on all their phones
@@ -661,17 +660,33 @@
       if (!c0.syncToken && !c0.acct) r.appendChild(btn('Sign in or create account', '', () => window.appOpenSettings && window.appOpenSettings('acct')));
     }
     if (st.P && st.P.signal && !sig) loadSignal();
-    if (window.SRScreen && window.SRScreen.sectorsToday) window.SRScreen.sectorsToday(box);   // the day's sectors at a glance, red to green; a tap opens the sector fund's chart (Matteo, 27 Nov 2026)
-    if (window.SRPlan && window.SRPlan.todayBlock) window.SRPlan.todayBlock(box);   // your game plan: your limits kept or broken, your planned trades against the live price (plan.js, build 161)
-    lookDeck(box); moversBlock(box, H, st);
-    verdictCard(box, H, st);
-    watchCard(box, H, st);
-    setupCard(box, H, st);
-    practiceCard(right);
-    labsCard(right);
-    moneyCard(box, H, st);
-    scoutCard(right);
+    window.SRToday.draw({ box, right, two, parts: parts(H, st), after: () => { verdictCard(box, H, st); watchCard(box, H, st); setupCard(box, H, st); }, end: () => moneyCard(box, H, st) });
   });
+
+  // ---- build 208 (today.js): the parts of Today he can arrange; `line` is a part's main figure, for when it is one line ----
+  const S = () => window.SRScreen || {};
+  function parts(H, st) {
+    return [
+      { id: 'gareth', name: 'Gareth and his team', side: 'a', draw: (b) => window.SRVi && window.SRVi.card(b, card), line: () => { const D = window.SRVi && window.SRVi.line(); return D ? { t: D } : null; } },   // build 204: high on the page (Matteo, 28 Dec 2026: "make it available in the front of the app")
+      { id: 'sectors', name: 'Sectors', side: 'a', draw: (b) => S().sectorsToday && S().sectorsToday(b), line: () => { const v = S().sectorsLine && S().sectorsLine(); return v ? { t: v } : null; } },   // the day's sectors at a glance, red to green; a tap opens the sector fund's chart (Matteo, 27 Nov 2026)
+      { id: 'game', name: 'Your game plan', side: 'a', draw: (b) => window.SRPlan && window.SRPlan.todayBlock(b), line: () => window.SRPlan && window.SRPlan.line() },   // your limits kept or broken, your planned trades against the live price (plan.js, build 161)
+      { id: 'look', name: TL('look'), side: 'a', draw: lookDeck, line: lookLine },
+      { id: 'movers', name: TL('movers'), side: 'a', draw: (b) => moversBlock(b, H, st), line: () => { const h = moved(H)[0]; return h ? { t: `${h.ticker} ${pct(h.chg, 2)}`, c: h.chg > 0 ? 'up' : 'down' } : null; } },
+      { id: 'demo', name: 'Demo account', side: 'b', draw: practiceCard, line: practiceLine, live: (f) => S().demoWatch && S().demoWatch(f) },
+      { id: 'labs', name: 'Paper labs', side: 'b', draw: labsCard, line: () => { const B = window.SRLabs && window.SRLabs.brief ? window.SRLabs.brief() : null; return !B || !B.labs.length ? null : B.slow ? { t: 'the report is late', c: 'warn' } : { t: `${B.labs.filter((x) => x.total > 0).length} of ${B.labs.length} ahead` }; } },
+      { id: 'scout', name: 'Scouted today', side: 'b', draw: scoutCard, line: () => { if (!S().load || !window.SRTA) return null; S().load(); S().loadWide(); const n = S().top(4).length; return { t: n ? `${n} buy signal${n === 1 ? '' : 's'}` : 'no buy signal' }; } }];
+  }
+  const moved = (H) => H.filter((h) => h.value > 0 && h.ticker !== 'CASH' && h.chg != null && Math.abs(h.chg) >= 0.00005).sort((a, b) => Math.abs(b.chg) - Math.abs(a.chg));
+  function lookLine() { if (!S().deckCard || !window.SRTA) return null; S().load(); S().loadWide(); const L = S().top(5); return L.length ? { t: L.slice(0, 2).map((r) => r.sym).join(', ') + (L.length > 2 ? ` and ${L.length - 2} more` : '') } : null; }
+  // the demo account in one line: an alarm first, then its day, then how many trades are open
+  function practiceLine() {
+    if (!S().loadPractice) return null; S().loadPractice(); const Q = S().practice() || {}, L = S().demo(), B = window.SRTrade ? window.SRTrade.brief() : null, q = S().vmSilent(), age = Q.made ? (Date.now() - Date.parse(Q.made)) / 36e5 : 0;
+    if (!Q.made && !L.p) return null;
+    if (q) return { t: `no sign of the VM for ${q >= 120 ? Math.round(q / 60) + ' hours' : q + ' min'}`, c: 'warn' }; if (age > 30) return { t: `the VM has not run for ${Math.round(age)} hours`, c: 'warn' }; if (Q.made && Q.mode !== 'live') return { t: 'dry run: no order is sent', c: 'warn' };
+    const e = ((S().review && S().review()) || {}).entries, r = e && e[e.length - 1]; if (r && Date.now() - Date.parse(r.date + 'T00:00:00Z') < 2 * 864e5 && (r.health || []).some((y) => /^ALERT/.test(y))) return { t: 'an alarm in the review', c: 'warn' };
+    if (B && B.live && B.day != null && B.dayBase > 0) return { t: `${pct(B.day / B.dayBase, 2)} today`, c: B.day > 0 ? 'up' : B.day < 0 ? 'down' : '' };
+    const n = L.p ? (L.p.positions || []).length : (Q.open || []).filter((t) => t.status === 'open').length; return { t: `${n} open` };
+  }
 
   // ---- Portfolio: now against the plan, then every holding (tap for why) ----
   function bucketBars(c, H, st) {

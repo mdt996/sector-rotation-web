@@ -35,6 +35,7 @@
   function where() {
     const o = { v: 1, b: build(), at: now(), place: safe(() => window.appWhere(), 'today'), y: Math.round(window.scrollY) }, L = safe(() => window.SRLive.place(), null), S = L ? null : safe(() => window.SRScreen.chosen(), null), s = sheetNow();
     if (L) Object.assign(o, L.inst ? { asset: L } : { search: true }); if (S) o.side = S;
+    { const td = safe(() => window.SRToday.opened(), []); if (td && td.length) o.td = td; }   // build 208: the parts of Today he had opened
     if (s && SHEETS[s.k]) o.sheet = { k: s.k, y: Math.round(s.el.scrollTop), s: safe(() => SHEETS[s.k].get(s.src), {}) || {} };
     return o;
   }
@@ -43,7 +44,7 @@
   const scrollEl = (find, y) => scrollTo(() => (find() || {}).scrollTop, (v) => { const e = find(); if (e) e.scrollTop = v; }, () => { const e = find(); return e ? e.scrollHeight - e.clientHeight : 0; }, y);
   function go(o) {
     if (!o) return false;
-    if (o.place) safe(() => window.appGo(o.place)); scrollTo(() => window.scrollY, (v) => window.scrollTo(0, v), () => document.documentElement.scrollHeight - innerHeight, o.y);
+    if (o.td) safe(() => window.SRToday.open(o.td)); if (o.place) safe(() => window.appGo(o.place)); scrollTo(() => window.scrollY, (v) => window.scrollTo(0, v), () => document.documentElement.scrollHeight - innerHeight, o.y);
     if (o.asset && o.asset.inst) { safe(() => window.SRLive.show(o.asset)); scrollEl(() => $('search'), o.asset.sy); scrollEl(() => $('search-detail'), o.asset.dy); } else if (o.search) safe(() => window.SRLive.open());
     if (o.side) { safe(() => window.SRScreen.choose(o.side)); scrollEl(() => document.querySelector('.sc-detail'), o.side.dy); }
     if (o.sheet && SHEETS[o.sheet.k]) { const t0 = now(), a0 = last, S = o.sheet, open = () => { if (last !== a0) return; safe(() => SHEETS[S.k].set(S.s || {})); setTimeout(() => { const n = sheetNow(); if (n && n.k === S.k) scrollEl(() => (sheetNow() || {}).el, S.y); else if (now() - t0 < 12000) open(); }, 700); }; setTimeout(open, 250); }   // its data may still be on the way

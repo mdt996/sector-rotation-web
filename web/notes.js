@@ -1,2 +1,2 @@
 // What changed in this build of the screens (shown once after an update).
-window.SR_NOTES = {"build": 207, "text": "Gareth's view of each market is now a word: up, down, sideways or waiting."};
+window.SR_NOTES = {"build": 208, "text": "Today is shorter: tap a line to open it, or tap Arrange this page to choose."};

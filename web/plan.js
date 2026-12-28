@@ -207,5 +207,13 @@
     return s;
   }
 
-  window.SRPlan = { sheet, money, whole, size, where, rules, weather, num, RULES0, plans, open, openRules, todayBlock, has: (id) => plans().some((p) => +p.id === +id), close };
+  // the block in one line (today.js): a planned trade at its stop or target first, then the first limit that is broken
+  function line() {
+    const P = plans(), R = rules(myRules(), holdings(), P); if (!R.list.length && !P.length) return null; if (P.length && window.SRLive && SRLive.want) SRLive.want('plans', P.map((p) => +p.id));
+    for (const p of P) { const q = quote(p.id), w = q ? where(p, q.price) : null; if (w && (w.zone === 'stop' || w.zone === 'target')) return { t: `${p.s} at the ${w.zone}`, c: w.zone === 'stop' ? 'down' : 'up' }; }
+    const bad = R.list.filter((r) => !r.ok); if (bad.length) return { t: `${bad[0].short}: ${bad[0].actual}${bad.length > 1 ? ` and ${bad.length - 1} more` : ''}`, c: 'down' };
+    return { t: `${R.list.length ? 'limits kept' : ''}${R.list.length && P.length ? ' · ' : ''}${P.length ? `${P.length} planned` : ''}` };
+  }
+
+  window.SRPlan = { sheet, line, money, whole, size, where, rules, weather, num, RULES0, plans, open, openRules, todayBlock, has: (id) => plans().some((p) => +p.id === +id), close };
 })();

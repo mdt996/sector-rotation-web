@@ -37,6 +37,8 @@
     const m = b.appendChild(el('div', 'vi-ms')); for (const x of D.market.slice(0, 5)) { const s = m.appendChild(el('span', 'vi-m')); s.appendChild(el('span', '', x.name)); s.appendChild(word(x.view)); }
     const H = held(), n = D.ideas.filter((x) => x.state !== 'closed').length, mine = D.ideas.filter((x) => H.has(+x.id)).length; b.appendChild(el('div', 'vi-n', `${n} idea${n === 1 ? '' : 's'}${mine ? ` · ${mine} on what you hold` : ''}`)); b.addEventListener('click', () => open());
   }
+  // the section in one line, when Matteo keeps it closed on Today (today.js)
+  function line() { load(); if (!D) return ''; const n = D.ideas.filter((x) => x.state !== 'closed').length; return `${n} idea${n === 1 ? '' : 's'} · ${day(D.date)}`; }
   // build 207: his view in a word, not in a sign ("…" and "–" told nobody anything; the same trouble as "would enter" the day before)
   const WORD = { up: 'up', down: 'down', flat: 'sideways', wait: 'waiting' };
   const word = (v) => el('span', 'vi-a is-' + v, WORD[v] || '');
@@ -113,5 +115,5 @@
   const ALSO = { SPX: 'S&P 500', SPY: 'S&P 500', SP500: 'S&P 500', SPX500: 'S&P 500', IXIC: 'NASDAQ COMPOSITE', NASDAQ: 'NASDAQ COMPOSITE', QQQ: 'NASDAQ COMPOSITE', NDX: 'NASDAQ COMPOSITE', XAU: 'GOLD', XAG: 'SILVER', WTI: 'OIL', BITCOIN: 'BTC', DXY: 'US DOLLAR', DOLLAR: 'US DOLLAR', US10Y: 'US 10-YEAR YIELD', YIELD: 'US 10-YEAR YIELD', NATGAS: 'UNG', GAS: 'UNG' };
   function point(q) { if (!body || !body.isConnected) return false; const U = String(q || '').toUpperCase(), L = [...body.querySelectorAll('.vi-r')], is = (w) => L.find((r) => r.dataset.k.toUpperCase() === w), r = is(U) || is(ALSO[U]) || (U.length > 3 && L.find((x) => x.dataset.k.toUpperCase().includes(U))); if (!r) return false; r.open = true; setTimeout(() => r.scrollIntoView({ block: 'start' }), 60); return true; }
   const opened = () => { const r = body && body.isConnected ? body.querySelector('.vi-r[open]') : null; return r ? r.dataset.k : undefined; };
-  window.SRVi = { point, load, card, open, stand, does, state: () => ({ date: shown ? shown.date : null, seg, open: opened() }), data: () => D, _set: (d) => { D = good(d) ? d : null; at = Date.now(); } };
+  window.SRVi = { point, load, line, card, open, stand, does, state: () => ({ date: shown ? shown.date : null, seg, open: opened() }), data: () => D, _set: (d) => { D = good(d) ? d : null; at = Date.now(); } };
 })();
