@@ -34,11 +34,12 @@
   function card(box, make) {
     load(); if (!D) return; const old = Date.now() - Date.parse(D.date + 'T22:00:00Z') > 4 * 864e5, c = make(box, 'vi', null), b = c.appendChild(el('button', 'vi-c')); b.type = 'button'; b.setAttribute('aria-label', 'Gareth and his team: open the summary');
     const h = b.appendChild(el('div', 'vi-ch')); h.appendChild(el('b', '', 'Gareth and his team')); h.appendChild(el('span', old ? 'is-old' : '', day(D.date))); b.appendChild(el('div', 'vi-head', D.head));
-    const m = b.appendChild(el('div', 'vi-ms')); for (const x of D.market.slice(0, 5)) { const s = m.appendChild(el('span', 'vi-m')); s.appendChild(arrow(x.view)); s.appendChild(el('span', '', x.name)); }
+    const m = b.appendChild(el('div', 'vi-ms')); for (const x of D.market.slice(0, 5)) { const s = m.appendChild(el('span', 'vi-m')); s.appendChild(el('span', '', x.name)); s.appendChild(word(x.view)); }
     const H = held(), n = D.ideas.filter((x) => x.state !== 'closed').length, mine = D.ideas.filter((x) => H.has(+x.id)).length; b.appendChild(el('div', 'vi-n', `${n} idea${n === 1 ? '' : 's'}${mine ? ` · ${mine} on what you hold` : ''}`)); b.addEventListener('click', () => open());
   }
-  const WORD = { up: 'up', down: 'down', flat: 'neither way', wait: 'waiting' };
-  function arrow(v) { const a = el('i', 'vi-a is-' + v, v === 'up' ? '▲' : v === 'down' ? '▼' : v === 'wait' ? '…' : '–'); a.setAttribute('role', 'img'); a.setAttribute('aria-label', WORD[v] || ''); return a; }
+  // build 207: his view in a word, not in a sign ("…" and "–" told nobody anything; the same trouble as "would enter" the day before)
+  const WORD = { up: 'up', down: 'down', flat: 'sideways', wait: 'waiting' };
+  const word = (v) => el('span', 'vi-a is-' + v, WORD[v] || '');
 
   // ---- the sheet: ideas, markets, what to learn, the videos ----
   let shown = null, body = null, timer = 0;
@@ -91,9 +92,9 @@
     w.sync = () => { const p = price(x.id), V = L.map((q) => q[1]).concat(p || []), lo = Math.min(...V), hi = Math.max(...V), at = (v) => (hi > lo ? 4 + 92 * (v - lo) / (hi - lo) : 50) + '%'; w.replaceChildren(el('i', 'vi-line')); let last = -99; for (const [k, v] of [...L].sort((a, b) => a[1] - b[1])) { const m = w.appendChild(el('span', 'vi-mk is-' + k)), z = parseFloat(at(v)); m.style.left = z + '%'; if (z - last > 15) { const s = m.appendChild(el('small', z < 12 ? 'is-l' : z > 88 ? 'is-r' : '', num(v))); s.dataset.k = k; last = z; } } if (p) { const d = w.appendChild(el('span', 'vi-now')); d.style.left = at(p); } }; w.sync(); return w;
   }
   function market(box, E) {
-    for (const x of E.market) { const r = row(box, 'vi-mr', x.sym || x.name); r.s.appendChild(arrow(x.view)); const a = r.s.appendChild(el('div', 'vi-ia')); a.appendChild(el('b', '', x.name)); a.appendChild(el('div', 'vi-w', x.say)); const v = r.s.appendChild(el('div', 'vi-live vi-v')), b = v.appendChild(el('b')); v.sync = () => { const p = price(x.id); b.textContent = p ? num(p) : ''; }; v.sync();
+    for (const x of E.market) { const r = row(box, 'vi-mr', x.sym || x.name); const a = r.s.appendChild(el('div', 'vi-ia')), t = a.appendChild(el('div', 'vi-it')); t.appendChild(el('b', '', x.name)); t.appendChild(word(x.view)); a.appendChild(el('div', 'vi-w', x.say)); const v = r.s.appendChild(el('div', 'vi-live vi-v')), b = v.appendChild(el('b')); v.sync = () => { const p = price(x.id); b.textContent = p ? num(p) : ''; }; v.sync();
       const q = r.in.appendChild(el('div', 'vi-kv')), kv = (k, z) => { const l = q.appendChild(el('div')); l.appendChild(el('span', '', k)); l.appendChild(el('b', '', z)); }; kv('Who', `${x.who}, ${day(x.at || E.date)}`); for (const [k, n] of [['target', 'Target'], ['resistance', 'Ceiling'], ['support', 'Floor']]) if (x[k] && x[k].length) kv(n, x[k].map(num).join(', '));
-      for (const o of x.others || []) { const l = r.in.appendChild(el('p', 'vi-o')); l.appendChild(arrow(o.view)); l.appendChild(el('span', '', `${o.who.split(' ')[0]}: ${o.say}`)); } deeper(r.in, x); links(r.in, x); }
+      for (const o of x.others || []) { const l = r.in.appendChild(el('p', 'vi-o')); l.appendChild(word(o.view)); l.appendChild(el('span', '', `${o.who.split(' ')[0]}: ${o.say}`)); } deeper(r.in, x); links(r.in, x); }
   }
   function learn(box, E) { for (const x of E.learn || []) { const r = row(box, 'vi-lr', x.name); const a = r.s.appendChild(el('div', 'vi-ia')); a.appendChild(el('b', '', x.name)); a.appendChild(el('div', 'vi-w', x.say)); r.in.appendChild(el('p', '', x.more)); links(r.in, x); } }
   function videos(box, E) {
