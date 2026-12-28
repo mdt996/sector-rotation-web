@@ -110,35 +110,28 @@
     if (!st) { st = document.createElement('div'); st.id = 'bar-stack'; st.className = 'bar-stack'; document.body.appendChild(st); }
     return st;
   }
-  // a new build arrived while the app is open: switch at once during start-up, otherwise offer it
+  // a new build arrived while the app is open: at once during start-up, otherwise when he pauses
   function offerReload(build) {
     if (!N || !N.reloadPage) return;
-    if (performance.now() - shownAt < 8000 && sheet.hidden) { N.reloadPage(); return; }
-    let bar = document.getElementById('update-bar');
-    if (!bar) {
-      bar = document.createElement('div'); bar.id = 'update-bar'; bar.className = 'update-bar';
-      bar.innerHTML = '<span></span><button class="btn" type="button">Reload</button>';
-      bar.querySelector('button').addEventListener('click', () => N.reloadPage());
-      barStack().appendChild(bar);
-    }
-    bar.querySelector('span').textContent = `The app was updated (build ${build}).`;
+    // build 205: no button any more: the page changes over by itself at the first quiet moment, and comes back where it was (place.js)
+    if (window.SRPlace) window.SRPlace.arrive('screens', build, performance.now() - shownAt < 8000); else N.reloadPage();
+    showUpdateInfo(`build ${build} is here: it changes over when you pause`);
   }
   window.appUpdated = (build) => offerReload(build);
-  // the Mac app updating itself: it builds the new version in the background, then offers the restart
+  // the Mac app updating itself: it builds the new version in the background, then opens it by itself when he pauses (build 205: no Restart button)
   let nativeFailed = 0;   // the version whose failed update was already said, once a session
   window.appNativeUpdate = (state, code, msg) => {
-    if (state !== 'building' && state !== 'ready') { if (nativeFailed === code) { showUpdateInfo(nativeFailText(msg)); return; } nativeFailed = code; }
+    if (state === 'building') { showUpdateInfo(`updating the app to 1.0.${code} in the background…`); return; }
+    if (state === 'ready') { showUpdateInfo(`app 1.0.${code} is ready: it opens when you pause`); if (window.SRPlace && N && N.relaunchApp) window.SRPlace.arrive('program', code); return; }
+    if (window.SRPlace) window.SRPlace.pause(6 * 36e5);   // a check asked for by the page would build it again every five minutes
+    if (nativeFailed === code) { showUpdateInfo(nativeFailText(msg)); return; } nativeFailed = code;
     let bar = document.getElementById('native-bar');
     if (!bar) {
       bar = document.createElement('div'); bar.id = 'native-bar'; bar.className = 'update-bar';
-      bar.innerHTML = '<span></span><button class="btn" type="button" hidden>Restart</button>';
-      bar.querySelector('button').addEventListener('click', () => { if (N && N.relaunchApp) N.relaunchApp(); });
+      bar.innerHTML = '<span></span>';
       barStack().appendChild(bar);
     }
-    const t = bar.querySelector('span'), b = bar.querySelector('button');
-    if (state === 'building') { t.textContent = `Updating the app to 1.0.${code} in the background…`; b.hidden = true; }
-    else if (state === 'ready') { t.textContent = `App 1.0.${code} is ready.`; b.hidden = false; }
-    else { t.textContent = nativeFailText(msg); b.hidden = true; setTimeout(() => bar.remove(), 20000); }
+    const t = bar.querySelector('span'); t.textContent = nativeFailText(msg); setTimeout(() => bar.remove(), 20000);
     showUpdateInfo(t.textContent);
   };
   // why the Mac app could not build its new version, in plain words; the screens themselves are up to date either way
@@ -156,9 +149,9 @@
     if (seen >= n.build) return;
     const bar = document.createElement('div'); bar.className = 'update-bar notes-bar';
     bar.innerHTML = '<span></span><button class="btn" type="button">OK</button>';
-    bar.querySelector('span').textContent = `Updated (build ${n.build}): ${n.text}`;
+    bar.querySelector('span').textContent = `New: ${n.text}`;
     bar.querySelector('button').addEventListener('click', () => bar.remove());
-    barStack().appendChild(bar);
+    barStack().appendChild(bar); setTimeout(() => bar.remove(), 9000);   // build 205: a few seconds, then it goes by itself
   }
   let filledHoldings = null;   // the holdings as the sheet showed them when it opened
   function openSettings(focus) {
@@ -243,7 +236,7 @@
   window.appResume = () => {
     shownAt = performance.now();
     // look for newer screens when coming back to the app, at most every 2 minutes
-    if (N && N.checkUpdates && Date.now() - lastCheck > 2 * 60 * 1000) { lastCheck = Date.now(); N.checkUpdates(); }
+    if (N && N.checkUpdates && Date.now() - lastCheck > 2 * 60 * 1000) { lastCheck = Date.now(); if (window.SRPlace) window.SRPlace.checked(); N.checkUpdates(); }
     if (sheet.hidden && SRApp.isStale()) SRApp.refresh();
   };
   // ---- tabs and sub-tabs: each block of the dashboard page belongs to one of them; only what's open is drawn ----

@@ -54,7 +54,7 @@
   }
   function openFall(H) {
     const F = fallOf(H); if (!F || !window.SRPlan) return; const by = memo.by;
-    window.SRPlan.sheet('If it falls', 'ck-sheet', (s) => {
+    window.SRPlan.sheet('If it falls', 'ck-sheet fall-sheet', (s) => {
       const hd = s.appendChild(el('div', 'ck-h')); hd.appendChild(el('b', 'down', pct(F.worst.loss))); { const q = hd.appendChild(el('span', '', `today's mix, ${day(F.worst.from, true)} to ${day(F.worst.to, true)}: `)); q.appendChild(el('span', 'ck-n', eur(F.base * F.worst.loss))); q.append(' on what you hold now'); }
       path(s, F);
       const row = (k, v, e) => { const r = s.appendChild(el('div', 'ck-r')); r.appendChild(el('span', '', k)); r.appendChild(el('b', '', v)); r.appendChild(el('b', 'ck-e', e)); };
@@ -98,7 +98,7 @@
     return S;
   }
   function openSold() {
-    window.SRPlan.sheet('After you sold', 'ck-sheet', (s) => {
+    window.SRPlan.sheet('After you sold', 'ck-sheet sold-sheet', (s) => {
       const b = s.appendChild(el('div', '', `Reading what your ${trades().length} sales did next…`));
       readSold().then((S) => {
         b.remove(); if (!S.n) { s.appendChild(el('p', 'bt-p', 'No price could be read for what you sold.')); return; }
@@ -135,5 +135,5 @@
     if (Date.now() - EV.at > 12 * 36e5 && window.SRSync && window.SRSync.getFile) { EV.at = Date.now(); Promise.resolve(window.SRSync.getFile('lab/events.json')).then((j) => { if (j && Array.isArray(j.events)) { EV.list = j.events; if (window.SRApp) SRApp.renderDraw('today'); } }).catch(() => { EV.at = Date.now() - 11 * 36e5; }); }
     now = now || Date.now(); return EV.list.filter((e) => e[0] > now && e[0] < now + 7 * 864e5 && NAME[e[1]]).map((e) => `${NAME[e[1]]} ${new Date(e[0]).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '')}`);
   }
-  window.SRChecks = { fall, follows, sold, tiles, ahead, openSold, curOf, _ev: EV };
+  window.SRChecks = { fall, follows, sold, tiles, ahead, openFall, openSold, curOf, _ev: EV };
 })();

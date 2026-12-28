@@ -42,8 +42,8 @@
 
   // ---- the sheet: ideas, markets, what to learn, the videos ----
   let shown = null, body = null, timer = 0;
-  function open(date) {
-    if (!window.SRPlan) return; seg = seg || 'ideas'; const E = !date || date === D.date ? D : days.get(date); if (!E) return; shown = E;
+  function open(date, part) {
+    if (!window.SRPlan) return; seg = part || seg || 'ideas'; const E = !date || date === D.date ? D : days.get(date); if (!E) return; shown = E;
     window.SRPlan.sheet('Gareth and his team', 'vi-sheet', (s) => {
       s.appendChild(el('div', 'vi-d', `${day(E.date, { weekday: 'long', day: 'numeric', month: 'long' })} · ${E.videos.length} video${E.videos.length === 1 ? '' : 's'}`)); s.appendChild(el('div', 'vi-gist', E.head));
       const T = s.appendChild(el('div', 'vi-seg')); T.setAttribute('role', 'tablist'); body = s.appendChild(el('div', 'vi-body'));
@@ -98,5 +98,5 @@
     const B = (D.before || []).filter((d) => d !== E.date).slice(0, 6), all = E === D ? B : [D.date, ...B]; if (!all.length) return; const w = s.appendChild(el('div', 'vi-days')); w.appendChild(el('span', '', E === D ? 'Earlier' : 'Other days'));
     for (const d of all) { const b = w.appendChild(el('button', '', day(d))); b.type = 'button'; b.addEventListener('click', async () => { if (d !== D.date && !days.has(d)) { b.disabled = true; const j = await window.SRSync.getFile(`vi/days/${d}.json`).catch(() => null); if (!b.isConnected) return; if (!good(j)) { b.textContent = 'not read'; return; } days.set(d, j); } open(d); }); }
   }
-  window.SRVi = { load, card, open, stand, data: () => D, _set: (d) => { D = good(d) ? d : null; at = Date.now(); } };
+  window.SRVi = { load, card, open, stand, state: () => ({ date: shown ? shown.date : null, seg }), data: () => D, _set: (d) => { D = good(d) ? d : null; at = Date.now(); } };
 })();

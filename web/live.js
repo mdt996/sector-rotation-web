@@ -1217,8 +1217,10 @@
       if (g && !g.error) out.push(g.inn ? { p: g.exitAt, kind: 'act', label: 'Plan: semis OUT below (Friday close)' } : { p: g.backAt, kind: 'act', label: 'Plan: semis back IN above (Friday close)' });
       return out;
     }
+    // the candles asked for by set(): put back after each drawing until the chart is complete, or he touches it
+    let goBars = null; function toBarsAsked() { if (!goBars || !bars.length) return; if (Date.now() > goBars.till) { goBars = null; return; } try { const n = bars.length; ch.lw().chart.timeScale().setVisibleLogicalRange({ from: n + goBars.r - goBars.w, to: n + goBars.r }); } catch (e) { goBars = null; } }
     function paint(fit) {
-      if (dead) return;
+      if (dead) return; if (goBars) setTimeout(toBarsAsked, 0);
       for (const b of frames.children) b.setAttribute('aria-selected', String(b.textContent === frame.k));
       syncFrameBtn();
       ch.setBars(bars, frame, fit); if (ch.setSource) { const e = bars.findIndex((b) => b.src !== 'y'); ch.setSource(e > 0 ? bars[e].time : null); } ch.setZones(L); ch.setFair(fairOf()); ch.setLevels(srLevels()); benchSoon();
@@ -1415,7 +1417,18 @@
     want(who, [inst.id]);
     setMode(mode);
     load(true);
-    const api = { id: inst.id, timing: () => lastLoad, back: () => { if (ch.back()) return true; if (comparePanel.hidden) return false; setCompareOpen(false); return true; }, destroy() { dead = true; if (capeOff) { capeOff(); want(who + '-cape', []); } if (obk) obk.destroy(); if (pageRO) pageRO.disconnect(); clearTimeout(compareTimer); ticks.delete(tick); want(who, []); want(compareWho, []); if (studyLive) want('fairref-' + inst.id, []); views.delete(api); ch.destroy(); } };
+    // build 205: what the page shows (part, simple line or candles, period, candle size, the candles on screen counted from the last one), and the way back to it
+    const lr = () => { try { return ch.lw().chart.timeScale(); } catch (e) { return null; } };
+    function state() { const v = mode === 'detail' && lr() ? lr().getVisibleLogicalRange() : null; return { part: avPartNow, mode, range: qr.k, frame: frame.k, bars: v && bars.length ? [+(v.to - v.from).toFixed(1), +(v.to - bars.length).toFixed(1)] : null, full: !!(ch.isFull && ch.isFull()) }; }
+    function set(o) {
+      if (o.part) { avPartNow = o.part; drawJump(); }
+      if (o.range && QR.some((r) => r.k === o.range) && o.range !== qr.k) { const b = [...qBtns.children].find((x) => x.textContent === o.range); if (b) b.click(); }
+      if (o.frame && o.frame !== frame.k) { const b = [...frames.children].find((x) => x.textContent === o.frame); if (b) b.click(); }
+      if (o.mode && o.mode !== mode) setMode(o.mode);
+      if (o.bars) { goBars = { w: o.bars[0], r: o.bars[1], till: Date.now() + 15e3 }; box.addEventListener('pointerdown', () => { goBars = null; }, { once: true, capture: true }); toBarsAsked(); }
+      if (o.full && !(ch.isFull && ch.isFull())) { const b = box.querySelector('.ch-btn[data-k="full"]'); if (b) setTimeout(() => { if (!dead) b.click(); }, 600); }
+    }
+    const api = { id: inst.id, sym: inst.symbol, name: inst.name || '', state, set, timing: () => lastLoad, back: () => { if (ch.back()) return true; if (comparePanel.hidden) return false; setCompareOpen(false); return true; }, destroy() { dead = true; if (capeOff) { capeOff(); want(who + '-cape', []); } if (obk) obk.destroy(); if (pageRO) pageRO.disconnect(); clearTimeout(compareTimer); ticks.delete(tick); want(who, []); want(compareWho, []); if (studyLive) want('fairref-' + inst.id, []); views.delete(api); ch.destroy(); } };
     views.add(api);
     return api;
   }
@@ -1482,8 +1495,12 @@
   let direct = false; // an asset opened from Today, Portfolio or Markets: Back closes the sheet
   function back() { if (peekOff()) { $('search-q').value = ''; return true; } for (const v of views) if (v.back()) return true; for (const f of backs) { try { if (f()) return true; } catch (e) { /* the next one */ } } if (sheet().hidden) return false; if (!$('search-detail').hidden) { if (direct) { direct = false; close(); } else closeDetail(); } else close(); return true; }
   function openAsset(inst) { if (window.SRUse) { window.SRUse.hit('Asset page', 'screen', 'Asset page'); setTimeout(window.SRUse.scan, 5000); } direct = true; sheet().hidden = false; document.body.classList.add('sheet-open'); openDetail(inst); try { sheet().scrollTop = 0; $('search-detail').scrollTop = 0; } catch (e) { /* not scrollable */ } }   // the page opens at its top: the name, the price and the chart
+  // build 205: what the search sheet shows (an asset's page, or the search itself), and an asset opened as it was
+  function place() { if (!sheet() || sheet().hidden) return null; const D = $('search-detail'); return view && !D.hidden ? Object.assign(view.state(), { inst: shownInst, sy: Math.round(sheet().scrollTop), dy: Math.round(D.scrollTop), direct }) : { inst: null }; }
+  function show(o) { openAsset(o.inst); direct = o.direct !== false; view.set(o); }
+  let shownInst = null;
   function openDetail(r) {
-    peek = false;
+    peek = false; shownInst = { id: r.id, symbol: r.symbol, name: r.name || '', exchange: r.exchange || '', type: r.type };
     const recent = lsGet('sr.recent', []).filter((x) => x.id !== r.id);
     recent.unshift({ id: r.id, symbol: r.symbol, name: r.name, exchange: r.exchange, type: r.type });
     lsSet('sr.recent', recent.slice(0, 12));
@@ -1758,6 +1775,6 @@
   }
   // the part an asset page opens on (Markets' order-book ranking opens a coin on its Book)
   const wantPart = (p) => { if (typeof p === 'string' && p) avPartNow = p; };
-  window.SRLive = { _store: { keep, cache, stats2, jumpsOf }, _macro: { MACRO, macroWords }, wantPart,  close, preload, positionPL, liveIdOf: idOfAny, isCoin, marketOpen: (id) => marketOf(id).open, market: marketOf, marketAsk, dayChange, _mk: MK, marketLine, agoText, onMarket: (f) => marketSeen.add(f), onTick, onBack, streamState: () => ({ ok: STREAM.ok, state: STREAM.state, lastTick: STREAM.lastTick, subs: STREAM.subs.size }), tickNow: () => runTicks(false), streaming, candleStats: () => Object.assign({}, stats), views: () => [...views], open, back, isOpen: () => !!sheet() && !sheet().hidden, quotes, search, assetView, poll, candles, kept, want, openAsset, liveOf };
+  window.SRLive = { _store: { keep, cache, stats2, jumpsOf }, _macro: { MACRO, macroWords }, wantPart,  close, preload, positionPL, liveIdOf: idOfAny, isCoin, marketOpen: (id) => marketOf(id).open, market: marketOf, marketAsk, dayChange, _mk: MK, marketLine, agoText, onMarket: (f) => marketSeen.add(f), onTick, onBack, streamState: () => ({ ok: STREAM.ok, state: STREAM.state, lastTick: STREAM.lastTick, subs: STREAM.subs.size }), tickNow: () => runTicks(false), streaming, candleStats: () => Object.assign({}, stats), views: () => [...views], open, back, isOpen: () => !!sheet() && !sheet().hidden, quotes, search, assetView, poll, candles, kept, want, openAsset, place, show, liveOf };
   init();
 })();

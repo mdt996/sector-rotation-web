@@ -8,7 +8,7 @@
   'use strict';
   const el = (t, c, s) => { const e = document.createElement(t); if (c) e.className = c; if (s != null) e.textContent = s; return e; }, NS = 'http://www.w3.org/2000/svg';
   const SPX = 27, DAY = 864e5, KEY = 'sr.capeOn', KIND = 'sr.capeKind';
-  let memo = null;
+  let memo = null, lastInst = null;   // lastInst: whose sheet was opened last (place.js opens it again after an update)
   // the months, as [time of the middle of the month, ratio], and the ten years' earnings: the newer of the app's copy and the scan's
   function data() {
     const B = window.SR_CAPE, m = window.SRScreen && window.SRScreen.macro ? window.SRScreen.macro() : null, s = m && m.s && m.s.CAPE, key = s && s.d && s.d.length ? s.d[s.d.length - 1].join('/') + '/' + s.e10 : 'app';
@@ -71,7 +71,7 @@
 
   // ---- the sheet: for a company, three figures to choose from; for anything else the market's ----
   function open(inst) {
-    if (!data() || !window.SRPlan) return; const id = inst && inst.id && O() && O().rec(inst.id) ? +inst.id : 0, sym = short(inst && inst.symbol);
+    if (!data() || !window.SRPlan) return; lastInst = inst && inst.id ? { id: +inst.id, symbol: inst.symbol, name: inst.name } : null; const id = inst && inst.id && O() && O().rec(inst.id) ? +inst.id : 0, sym = short(inst && inst.symbol);
     window.SRPlan.sheet(id ? `${sym}, price and earnings` : 'Shiller P/E, US market', 'ck-sheet cp-sheet', (s) => {
       const tabs = id ? s.appendChild(el('div', 'cp-k')) : null, box = s.appendChild(el('div', 'cp-box')); let k = id ? kindOf(id) : 'us';
       const sw = s.insertBefore(el('label', 'cp-sw'), tabs || box); sw.appendChild(el('span', '', 'Show it on the charts')); const c = sw.appendChild(el('input')); c.type = 'checkbox'; c.checked = on(); c.addEventListener('change', () => setOn(c.checked));   // build 204: first in the sheet, it was at its end
@@ -133,5 +133,5 @@
     for (const [a, z, name] of [[1928, 1931, '1929'], [1998, 2002, '1999']]) { const m = P.filter((p) => p[0] >= Date.UTC(a, 0, 1) && p[0] < Date.UTC(z, 0, 1)).reduce((q, p) => (p[1] > q[1] ? p : q), [0, 0]); if (m[1]) add('text', { x: x(m[0]) - 4, y: y(m[1]) + 9, 'text-anchor': 'end' }, `${name}: ${Math.round(m[1])}`); }
     add('circle', { cx: W - 5, cy: y(nowV), r: 4, class: 'cp-d' }); add('text', { x: 0, y: H - 2 }, '1881'); add('text', { x: W, y: H - 2, 'text-anchor': 'end' }, 'now');
   }
-  window.SRCape = { data, now, at, on, setOn, setKind, kindOf, line, val, onChange: (f) => { subs.add(f); return () => subs.delete(f); }, chip, valueRow, open, SPX };
+  window.SRCape = { data, now, at, on, setOn, setKind, kindOf, line, val, onChange: (f) => { subs.add(f); return () => subs.delete(f); }, chip, valueRow, open, last: () => lastInst, SPX };
 })();

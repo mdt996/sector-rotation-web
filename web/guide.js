@@ -722,8 +722,11 @@
     if (x.all > 0) kv(s, 'Earned so far', `+${fq(x.all)} ${c}, worth ${eurs(x.allEur)} now${x.since ? `, since ${new Date(x.since + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}`);
     if (S.at) s.appendChild(el('div', 'g-hint', `Rewards read by ${S.by || 'a device'} ${whenOf(S.at)}. The yearly rate is the pace of the last 7 days on today's staked amount, before compounding.`));
   }
+  // the same sheet by the ticker alone (place.js: back to it after an update, or shown on request)
+  function openSheetOf(t) { const H = holdings(), h = H.find((x) => x.ticker === t); if (h) { holdingSheet(h, planState(H), H); return true; } return false; }
   function holdingSheet(h, st, H) {
     const line = st.T ? lineFor(h, st.T) : null, kept = st.keep.has(h.ticker);
+    setTimeout(() => { if (sheetEl) { sheetEl.dataset.k = 'holding'; sheetEl.dataset.t = h.ticker; } }, 0);
     sheet(`${h.ticker} · ${eurc(h.value)}`, (s) => {
       s.appendChild(el('div', 'g-sheet-lead', `${nameOf(h.ticker, H) || h.name || h.ticker}${h.tracks && h.tracks !== h.ticker ? ` (follows ${h.tracks})` : ''}`));
       kv(s, 'Share', `${p0(h.value / (st.total || 1))} of your portfolio${h.chg != null ? ` · ${pct(h.chg)} today` : ''}`);
@@ -1038,5 +1041,5 @@
   setInterval(() => { if (document.hidden || ui.busy) return; SRApp.renderDraw('today'); SRApp.renderDraw('pfolio'); }, 10000);
   setInterval(() => { if (!document.hidden && plan().id === 'smh') loadSignal(); }, 5 * 60000);
   SRApp.onChange(() => { if (plan().id === 'smh') { if (window.SRLive && window.SRLive.want) window.SRLive.want('guide', [SMH_ID]); loadSignal(); } });
-  window.SRGuide = { PLANS, holdings, planState: () => planState(holdings()), swingOrders: () => { const H = holdings(); return swingOrders(H, planState(H)); }, signal: () => sig, computeSignal, weekEnd };
+  window.SRGuide = { PLANS, holdings, openSheetOf, planState: () => planState(holdings()), swingOrders: () => { const H = holdings(); return swingOrders(H, planState(H)); }, signal: () => sig, computeSignal, weekEnd };
 })();
