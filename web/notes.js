@@ -1,2 +1,2 @@
 // What changed in this build of the screens (shown once after an update).
-window.SR_NOTES = {"build": 210, "text": "On an asset's page the search is an icon beside the star, and the chart starts higher."};
+window.SR_NOTES = {"build": 211, "text": "Gareth: his latest word comes first, and you see which videos were watched in full and which not yet."};

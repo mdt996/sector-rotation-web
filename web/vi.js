@@ -4,14 +4,21 @@
 // eToro's, live. Private: read with Matteo's own GitHub key only, never published, never served by the Worker. Their opinions, never advice of the app's.
 (function () {
   'use strict';
-  const KEY = 'sr.vi', EVERY = 30 * 6e4, el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const KEY = 'sr.vi', KEYL = 'sr.viList', EVERY = 30 * 6e4, el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   let D = null, at = 0, busy = null, seg = 'ideas'; const days = new Map();
   try { const c = JSON.parse(localStorage.getItem(KEY)); if (good(c)) D = c; } catch (e) { D = null; }
+  // build 211 (Matteo, 29 Dec 2026: "make sure you watch all videos"): every video of the last two weeks, watched in full or not yet, the members' ones too
+  // (sync repository, tools/vi_list.py, vi/list.json). It changes between two summaries, so it is a file of its own; private like the rest
+  let V = [], vAt = 0; const goodList = (j) => !!(j && Array.isArray(j.videos) && j.videos.every((v) => v && v.id && v.day && v.state));
+  try { const c = JSON.parse(localStorage.getItem(KEYL)); if (goodList(c)) V = c.videos; } catch (e) { V = []; }
+  function takeList(j) { if (!goodList(j) || JSON.stringify(j.videos) === JSON.stringify(V)) return false; V = j.videos; try { localStorage.setItem(KEYL, JSON.stringify({ videos: V })); } catch (e) { /* this session only */ } return true; }
+  const mayRead = () => { const S = window.SRSync; return !!(S && S.getFile && !(S.canWrite && !S.canWrite())); };
+  function loadList() { if (!mayRead() || Date.now() - vAt < 2 * 6e4) return Promise.resolve(false); vAt = Date.now(); return window.SRSync.getFile('vi/list.json').then(takeList, () => { vAt = 0; return false; }); }
   function good(d) { return !!(d && /^\d{4}-\d\d-\d\d$/.test(d.date) && Array.isArray(d.ideas) && Array.isArray(d.market) && Array.isArray(d.videos)); }
   const redraw = () => { if (window.SRApp && SRApp.renderDraw) SRApp.renderDraw('today'); };
   function load(force) {
     const S = window.SRSync; if (busy || !S || !S.getFile || (S.canWrite && !S.canWrite()) || (!force && Date.now() - at < EVERY)) return busy || Promise.resolve(D);
-    at = Date.now(); busy = S.getFile('vi/latest.json').then((j) => { busy = null; if (good(j) && JSON.stringify(j) !== JSON.stringify(D)) { D = j; try { localStorage.setItem(KEY, JSON.stringify(j)); } catch (e) { /* this session only */ } redraw(); } return D; }, () => { busy = null; at = 0; return D; }); return busy;
+    at = Date.now(); const li = loadList(); busy = S.getFile('vi/latest.json').then(async (j) => { if (await li) redraw(); busy = null; if (good(j) && JSON.stringify(j) !== JSON.stringify(D)) { D = j; try { localStorage.setItem(KEY, JSON.stringify(j)); } catch (e) { /* this session only */ } redraw(); } return D; }, () => { busy = null; at = 0; return D; }); return busy;
   }
   const price = (id) => { const q = id && window.SRLive && SRLive.quotes ? SRLive.quotes.get(+id) : null; if (q && q.price > 0) return q.price; const r = id && window.SRScreen && window.SRScreen.all ? window.SRScreen.all().find((x) => +x.id === +id) : null; return r && r.px > 0 ? r.px : null; };
   const num = (v) => (v == null ? '' : v >= 1000 ? Math.round(v).toLocaleString('en-US') : String(+(+v).toPrecision(5))), day = (s, o) => new Date(s + 'T12:00:00Z').toLocaleDateString('en-GB', o || { day: 'numeric', month: 'short' });
@@ -28,14 +35,28 @@
     const [a, b] = x.entry; if (p >= a * 0.997 && p <= b * 1.003) return { k: 'warn', say: 'at its price' };
     const e = p < a ? a : b, d = 100 * Math.abs(p / e - 1); return { k: d <= 1.5 ? 'warn' : '', say: `${d < 10 ? d.toFixed(1) : Math.round(d)}% away` };
   }
-  const NOTE = { full: ['ok', 'Watched in full'], part: ['warn', 'Watched, a part missing'], notes: ['warn', 'From notes, not watched in full'] };
+  const NOTE = { full: ['ok', 'Watched in full'], part: ['warn', 'Watched, a part missing'], notes: ['warn', 'Not watched yet, summed up from notes'], wait: ['warn', 'Not watched yet'] };
+  // the videos of a summary: those of its day (for the newest one also those that came after it), then older ones it draws on or that are still to be watched
+  function rows(E) {
+    const own = new Map(E.videos.map((v) => [v.id, v])), used = new Set(), newest = !D || E.date >= D.date, of = (v) => { const e = own.get(v.id) || {}; used.add(v.id); return { ...e, ...v, title: v.title || e.title, sec: v.sec || e.sec, gist: e.gist, told: own.has(v.id), state: v.state === 'wait' && own.has(v.id) ? 'notes' : v.state }; };
+    const day = V.filter((v) => v.day === E.date || (newest && v.day > E.date)).map(of), last = (E.before || [])[0] || new Date(Date.parse(E.date + 'T12:00:00Z') - 4 * 864e5).toISOString().slice(0, 10), old = V.filter((v) => v.day < E.date && (own.has(v.id) || (newest && (v.state !== 'full' || v.day > last)))).map(of);   // those since the summary before (a weekend's belong to Monday's)
+    for (const e of E.videos) if (!used.has(e.id)) { const d = String(e.at || '').slice(0, 10) || E.date; (d < E.date ? old : day).push({ ...e, day: d, told: true, state: e.watched || 'notes' }); }
+    return { day, old, full: day.filter((v) => v.state === 'full').length };
+  }
+  // the day he last spoke of it (Matteo, 29 Dec 2026: "give more weight to gareth's latest videos, using the previous ones also to create the context"): set by
+  // tools/vi_day.py (`last`), else the day of its video. '' = said on the day of the summary; an older word is never shown as if it were said that day
+  function since(E, x) { const v = x.src && V.find((q) => q.id === x.src), e = x.src && E.videos.find((q) => q.id === x.src), d = x.last || (v && v.day) || String((e && e.at) || x.at || '').slice(0, 10); return /^\d{4}-\d\d-\d\d$/.test(d) && d < E.date ? d : ''; }
+  const fresh = (E, L) => [...L].sort((a, b) => !!since(E, a) - !!since(E, b));   // what he said last comes first, the rest in its order
+  function before(box, x) { for (const b of x.before || []) { const l = box.appendChild(el('p', 'vi-o vi-be')); l.appendChild(el('small', '', `Before, ${day(b.at)}:`)); l.appendChild(el('span', '', ' ' + b.say)); } }
+  // in one sentence, shown on the card and under the summary
+  function seenLine(E) { const R = rows(E), n = R.day.length; if (!n) return null; const m = R.day.concat(R.old).filter((v) => v.members && v.state !== 'full').length; return { ok: R.full === n && !m, t: R.full === n ? (n === 1 ? 'The day’s video was watched in full' : `All ${n} videos of the day watched in full`) : `${R.full} of ${n} videos watched in full`, m: m ? `${m} members’ video${m === 1 ? '' : 's'} missing` : '' }; }
 
   // ---- the card on Today ----
   function card(box, make) {
     load(); if (!D) return; const old = Date.now() - Date.parse(D.date + 'T22:00:00Z') > 4 * 864e5, c = make(box, 'vi', null), b = c.appendChild(el('button', 'vi-c')); b.type = 'button'; b.setAttribute('aria-label', 'Gareth and his team: open the summary');
     const h = b.appendChild(el('div', 'vi-ch')); h.appendChild(el('b', '', 'Gareth and his team')); h.appendChild(el('span', old ? 'is-old' : '', day(D.date))); b.appendChild(el('div', 'vi-head', D.head));
-    const m = b.appendChild(el('div', 'vi-ms')); for (const x of D.market.slice(0, 5)) { const s = m.appendChild(el('span', 'vi-m')); s.appendChild(el('span', '', x.name)); s.appendChild(word(x.view)); }
-    const H = held(), n = D.ideas.filter((x) => x.state !== 'closed').length, mine = D.ideas.filter((x) => H.has(+x.id)).length; b.appendChild(el('div', 'vi-n', `${n} idea${n === 1 ? '' : 's'}${mine ? ` · ${mine} on what you hold` : ''}`)); b.addEventListener('click', () => open());
+    const m = b.appendChild(el('div', 'vi-ms')); for (const x of fresh(D, D.market).slice(0, 5)) { const s = m.appendChild(el('span', 'vi-m')), o = since(D, x); s.appendChild(el('span', '', x.name)); s.appendChild(word(x.view)); if (o) s.appendChild(el('small', '', day(o))); }
+    const H = held(), n = D.ideas.filter((x) => x.state !== 'closed').length, mine = D.ideas.filter((x) => H.has(+x.id)).length; b.appendChild(el('div', 'vi-n', `${n} idea${n === 1 ? '' : 's'}${mine ? ` · ${mine} on what you hold` : ''}`)); const z = seenLine(D); if (z) { const q = b.appendChild(el('div', 'vi-n vi-sn')); q.appendChild(el('i', 'vi-dot is-' + (z.ok ? 'ok' : 'warn'))); q.appendChild(el('span', '', z.t + (z.m ? ' · ' + z.m : ''))); } b.addEventListener('click', () => open());
   }
   // the section in one line, when Matteo keeps it closed on Today (today.js)
   function line() { load(); if (!D) return ''; const n = D.ideas.filter((x) => x.state !== 'closed').length; return `${n} idea${n === 1 ? '' : 's'} · ${day(D.date)}`; }
@@ -48,10 +69,12 @@
   function open(date, part) {
     if (!window.SRPlan) return; seg = part || seg || 'ideas'; const E = !date || date === D.date ? D : days.get(date); if (!E) return; shown = E;
     window.SRPlan.sheet('Gareth and his team', 'vi-sheet', (s) => {
-      s.appendChild(el('div', 'vi-d', `${day(E.date, { weekday: 'long', day: 'numeric', month: 'long' })} · ${E.videos.length} video${E.videos.length === 1 ? '' : 's'}`)); s.appendChild(el('div', 'vi-gist', E.head));
+      s.appendChild(el('div', 'vi-d', `${day(E.date, { weekday: 'long', day: 'numeric', month: 'long' })}`)); s.appendChild(el('div', 'vi-gist', E.head));
+      const sb = s.appendChild(el('button', 'vi-seen')); sb.type = 'button'; sb.sync = () => { const z = seenLine(E); sb.hidden = !z; if (z) sb.replaceChildren(el('i', 'vi-dot is-' + (z.ok ? 'ok' : 'warn')), el('span', '', z.t + (z.m ? ' · ' + z.m : '')), el('b', '', '›')); }; sb.sync();
       const T = s.appendChild(el('div', 'vi-seg')); T.setAttribute('role', 'tablist'); body = s.appendChild(el('div', 'vi-body'));
-      for (const [k, n, q] of [['ideas', 'Ideas', E.ideas.length], ['market', 'Markets', E.market.length], ['learn', 'Learn', (E.learn || []).length], ['videos', 'Videos', E.videos.length]]) { if (!q && k !== 'videos') continue; const b = T.appendChild(el('button', '', n)); b.type = 'button'; b.dataset.k = k; b.setAttribute('role', 'tab'); b.appendChild(el('small', '', String(q))); b.addEventListener('click', () => { seg = k; pick(T); }); }
-      if (![...T.children].some((b) => b.dataset.k === seg)) seg = T.children[0].dataset.k; pick(T); foot(s, E);
+      for (const [k, n, q] of [['ideas', 'Ideas', E.ideas.length], ['market', 'Markets', E.market.length], ['learn', 'Learn', (E.learn || []).length], ['videos', 'Videos', rows(E).day.length]]) { if (!q && k !== 'videos') continue; const b = T.appendChild(el('button', '', n)); b.type = 'button'; b.dataset.k = k; b.setAttribute('role', 'tab'); b.appendChild(el('small', '', String(q))); b.addEventListener('click', () => { seg = k; pick(T); }); }
+      if (![...T.children].some((b) => b.dataset.k === seg)) seg = T.children[0].dataset.k; pick(T); foot(s, E); sb.addEventListener('click', () => { seg = 'videos'; pick(T); T.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
+      loadList().then((n) => { if (!n || !body || !body.isConnected || shown !== E) return; sb.sync(); const c = T.querySelector('[data-k=videos] small'); if (c) c.textContent = String(rows(E).day.length); if (seg === 'videos' && !body.querySelector('.vi-r[open]')) pick(T); redraw(); });
     });
     if (window.SRLive && SRLive.want) SRLive.want('vi', [...E.ideas, ...E.market].map((x) => +x.id).filter(Boolean));
     clearInterval(timer); timer = setInterval(() => { if (!body || !body.isConnected) { clearInterval(timer); if (window.SRLive && SRLive.want) SRLive.want('vi', []); return; } for (const f of body.querySelectorAll('.vi-live')) if (f.sync) f.sync(); }, 1000);
@@ -69,17 +92,19 @@
     if (x.src && x.t != null) { const b = w.appendChild(el('button', '', `Watch it at ${clock(x.t)}`)); b.type = 'button'; b.addEventListener('click', () => link(`https://www.youtube.com/watch?v=${encodeURIComponent(x.src)}&t=${Math.floor(x.t)}s`)); }
   }
   function ideas(box, E) {
-    const H = held(), W = { in: 0, plan: 1, watch: 2, closed: 3 }, L = [...E.ideas].sort((a, b) => (H.has(+b.id) - H.has(+a.id)) || (/Gareth/.test(b.who) - /Gareth/.test(a.who)) || W[a.state] - W[b.state]);
+    const H = held(), W = { in: 0, plan: 1, watch: 2, closed: 3 }, L = [...E.ideas].sort((a, b) => (H.has(+b.id) - H.has(+a.id)) || (/Gareth/.test(b.who) - /Gareth/.test(a.who)) || (!!since(E, a) - !!since(E, b)) || W[a.state] - W[b.state]);
     for (const x of L) {
       const r = row(box, 'vi-i', x.sym), g = window.SRLogo ? window.SRLogo.logo(+x.id || 0, x.sym, 36) : null; if (g) r.s.appendChild(g);
       const a = r.s.appendChild(el('div', 'vi-ia')), t = a.appendChild(el('div', 'vi-it')); t.appendChild(el('b', '', x.sym)); t.appendChild(el('span', 'vi-side is-' + x.side, x.side === 'long' ? 'Long' : x.side === 'short' ? 'Short' : 'Stays away')); if (H.has(+x.id)) t.appendChild(el('span', 'vi-mine', 'you hold it'));
-      a.appendChild(el('div', 'vi-w', `${x.who.split(' ')[0]} ${does(x)}`));
+      const o = since(E, x); a.appendChild(el('div', 'vi-w', `${x.who.split(' ')[0]} ${does(x)}`)); if (o) a.appendChild(el('div', 'vi-w vi-last', `last said on ${day(o)}`));
       const v = r.s.appendChild(el('div', 'vi-live vi-v')), p0 = v.appendChild(el('b')), p1 = v.appendChild(el('span')); v.sync = () => { const p = price(x.id), s = stand(x, p); p0.textContent = p ? num(p) : '—'; p1.textContent = s.say; p1.className = s.k ? 'is-' + s.k : ''; }; v.sync();
       if (x.stop || (x.targets && x.targets.length)) r.in.appendChild(track(x));
-      r.in.appendChild(el('p', '', x.why)); const q = r.in.appendChild(el('div', 'vi-kv')); for (const [k, z] of [['Target', x.targets && x.targets.length ? x.targets.map(num).join(', ') : 'none given'], ['Wrong if', x.wrong || (x.stop ? 'past ' + num(x.stop) : 'he does not say')], ['Time', x.horizon || 'not said'], ['Seen', x.seen === 'said' ? 'said, not on a chart' : 'on his chart']]) { const l = q.appendChild(el('div')); l.appendChild(el('span', '', k)); l.appendChild(el('b', '', z)); }
-      deeper(r.in, x); links(r.in, x);
+      r.in.appendChild(el('p', '', x.why)); const q = r.in.appendChild(el('div', 'vi-kv')); for (const [k, z] of [['Target', x.targets && x.targets.length ? x.targets.map(num).join(', ') : 'none given'], ['Wrong if', x.wrong || (x.stop ? 'past ' + num(x.stop) : 'he does not say')], ['Time', x.horizon || 'not said'], ['Seen', x.seen === 'said' ? 'said, not on a chart' : 'on his chart'], ...(src(E, x) ? [['Source', src(E, x)]] : [])]) { const l = q.appendChild(el('div')); l.appendChild(el('span', '', k)); l.appendChild(el('b', '', z)); }
+      before(r.in, x); deeper(r.in, x); links(r.in, x);
     }
   }
+  // an idea out of a video that nobody has watched in full yet says so itself
+  const src = (E, x) => { if (!x.src) return ''; const v = V.find((q) => q.id === x.src), e = E.videos.find((q) => q.id === x.src), k = v ? v.state : e ? e.watched : 'full'; return k === 'full' ? '' : k === 'part' ? 'a video watched in part' : 'notes, the video is not watched yet'; };
   // what he does about it, long or short in so many words (28 Dec 2026, Matteo: "when you say would enter: do you mean in long or in short?")
   function does(x) {
     const L = x.side === 'long', S = x.side === 'short', at = x.entry ? ' at ' + span(x.entry) : '', act = L ? 'buy' : S ? 'go short' : 'enter';
@@ -94,20 +119,26 @@
     w.sync = () => { const p = price(x.id), V = L.map((q) => q[1]).concat(p || []), lo = Math.min(...V), hi = Math.max(...V), at = (v) => (hi > lo ? 4 + 92 * (v - lo) / (hi - lo) : 50) + '%'; w.replaceChildren(el('i', 'vi-line')); let last = -99; for (const [k, v] of [...L].sort((a, b) => a[1] - b[1])) { const m = w.appendChild(el('span', 'vi-mk is-' + k)), z = parseFloat(at(v)); m.style.left = z + '%'; if (z - last > 15) { const s = m.appendChild(el('small', z < 12 ? 'is-l' : z > 88 ? 'is-r' : '', num(v))); s.dataset.k = k; last = z; } } if (p) { const d = w.appendChild(el('span', 'vi-now')); d.style.left = at(p); } }; w.sync(); return w;
   }
   function market(box, E) {
-    for (const x of E.market) { const r = row(box, 'vi-mr', x.sym || x.name); const a = r.s.appendChild(el('div', 'vi-ia')), t = a.appendChild(el('div', 'vi-it')); t.appendChild(el('b', '', x.name)); t.appendChild(word(x.view)); a.appendChild(el('div', 'vi-w', x.say)); const v = r.s.appendChild(el('div', 'vi-live vi-v')), b = v.appendChild(el('b')); v.sync = () => { const p = price(x.id); b.textContent = p ? num(p) : ''; }; v.sync();
-      const q = r.in.appendChild(el('div', 'vi-kv')), kv = (k, z) => { const l = q.appendChild(el('div')); l.appendChild(el('span', '', k)); l.appendChild(el('b', '', z)); }; kv('Who', `${x.who}, ${day(x.at || E.date)}`); for (const [k, n] of [['target', 'Target'], ['resistance', 'Ceiling'], ['support', 'Floor']]) if (x[k] && x[k].length) kv(n, x[k].map(num).join(', '));
-      for (const o of x.others || []) { const l = r.in.appendChild(el('p', 'vi-o')); l.appendChild(word(o.view)); l.appendChild(el('span', '', `${o.who.split(' ')[0]}: ${o.say}`)); } deeper(r.in, x); links(r.in, x); }
+    for (const x of fresh(E, E.market)) { const r = row(box, 'vi-mr', x.sym || x.name), old = since(E, x); const a = r.s.appendChild(el('div', 'vi-ia')), t = a.appendChild(el('div', 'vi-it')); t.appendChild(el('b', '', x.name)); t.appendChild(word(x.view)); a.appendChild(el('div', 'vi-w', x.say)); if (old) a.appendChild(el('div', 'vi-w vi-last', `last said on ${day(old)}`)); const v = r.s.appendChild(el('div', 'vi-live vi-v')), b = v.appendChild(el('b')); v.sync = () => { const p = price(x.id); b.textContent = p ? num(p) : ''; }; v.sync();
+      const q = r.in.appendChild(el('div', 'vi-kv')), kv = (k, z) => { const l = q.appendChild(el('div')); l.appendChild(el('span', '', k)); l.appendChild(el('b', '', z)); }; kv('Who', `${x.who}, ${day(old || E.date)}`); for (const [k, n] of [['target', 'Target'], ['resistance', 'Ceiling'], ['support', 'Floor']]) if (x[k] && x[k].length) kv(n, x[k].map(num).join(', '));
+      before(r.in, x); for (const o of x.others || []) { const l = r.in.appendChild(el('p', 'vi-o')); l.appendChild(word(o.view)); l.appendChild(el('span', '', `${o.who.split(' ')[0]}: ${o.say}`)); } deeper(r.in, x); links(r.in, x); }
   }
   function learn(box, E) { for (const x of E.learn || []) { const r = row(box, 'vi-lr', x.name); const a = r.s.appendChild(el('div', 'vi-ia')); a.appendChild(el('b', '', x.name)); a.appendChild(el('div', 'vi-w', x.say)); r.in.appendChild(el('p', '', x.more)); links(r.in, x); } }
   function videos(box, E) {
-    if (!E.videos.length) box.appendChild(el('p', 'vi-w', 'No new video that day.'));
-    for (const v of E.videos) { const r = row(box, 'vi-vr', v.id), n = NOTE[v.watched] || NOTE.notes, a = r.s.appendChild(el('div', 'vi-ia')); a.appendChild(el('b', '', v.title)); const w = a.appendChild(el('div', 'vi-w')); w.appendChild(el('i', 'vi-dot is-' + n[0])); w.appendChild(el('span', '', `${n[1]}${v.sec ? ', ' + Math.round(v.sec / 60) + ' min' : ''}`));
-      r.in.appendChild(el('p', '', v.gist)); const w2 = r.in.appendChild(el('div', 'vi-ls')), b = w2.appendChild(el('button', '', 'Open the video')); b.type = 'button'; b.addEventListener('click', () => link('https://www.youtube.com/watch?v=' + encodeURIComponent(v.id))); }
+    const R = rows(E); if (!R.day.length) box.appendChild(el('p', 'vi-w', 'No new video that day.')); for (const v of R.day) video(box, v, false);
+    if (!R.old.length) return; box.appendChild(el('h4', 'vi-h', 'From the days before')); for (const v of R.old) video(box, v, true);
+  }
+  function video(box, v, dated) {
+    const r = row(box, 'vi-vr', v.id), n = NOTE[v.state] || NOTE.notes, a = r.s.appendChild(el('div', 'vi-ia')); a.appendChild(el('b', '', v.title)); const w = a.appendChild(el('div', 'vi-w')); if (v.members) w.appendChild(el('span', 'vi-mem', 'Members')); w.appendChild(el('i', 'vi-dot is-' + n[0])); w.appendChild(el('span', '', `${n[1]}${v.sec ? ', ' + Math.max(1, Math.round(v.sec / 60)) + ' min' : ''}${dated ? ` · ${v.about ? 'about ' : ''}${day(v.day)}` : ''}`));
+    if (v.state !== 'full' && v.why) r.in.appendChild(el('p', 'vi-w', `Why: ${v.why}. It stays on the list until it is watched.`));
+    if (v.state === 'full' && v.by === 'mac' && v.pics) r.in.appendChild(el('p', 'vi-w', `On your Mac: all the sound, ${v.pics} pictures, at most ${Math.round(v.gap)} seconds apart.`));
+    r.in.appendChild(el('p', '', v.gist || (v.state === 'full' ? 'Watched after this summary was written. The next one takes it in.' : 'Nothing of it is in the summary yet.')));
+    const w2 = r.in.appendChild(el('div', 'vi-ls')), b = w2.appendChild(el('button', '', 'Open the video')); b.type = 'button'; b.addEventListener('click', () => link('https://www.youtube.com/watch?v=' + encodeURIComponent(v.id)));
   }
   function foot(s, E) {
     const m = s.appendChild(el('details', 'bt-more')), R = E.record; m.appendChild(el('summary', '', 'How far to trust it')); const P = [];
     if (R && R.ended > 0) P.push(`Since ${day(R.since)}, ${R.reached} of their ${R.ended} finished ideas with a target reached it (${Math.round(100 * R.reached / R.ended)}%).`);
-    P.push('They rarely give a stop, so their losses are hard to count.', 'It says what they think. It is not advice, and the app does not follow it.', '"Watched in full" means Gemini took in every second, picture and sound.', 'Summary by Claude, prices live from eToro. It can hold mistakes: watch the moment itself before you rely on it.'); for (const p of P) m.appendChild(el('p', 'bt-p', p));
+    P.push('They rarely give a stop, so their losses are hard to count.', 'It says what they think. It is not advice, and the app does not follow it.', '"Watched in full": all the sound, and a picture at least every few seconds.', 'His latest video decides. What he said earlier has its day beside it.', 'Members’ videos are watched on your Mac, with your own membership.', 'Summary by Claude, prices live from eToro. It can hold mistakes: watch the moment itself before you rely on it.'); for (const p of P) m.appendChild(el('p', 'bt-p', p));
     const B = (D.before || []).filter((d) => d !== E.date).slice(0, 6), all = E === D ? B : [D.date, ...B]; if (!all.length) return; const w = s.appendChild(el('div', 'vi-days')); w.appendChild(el('span', '', E === D ? 'Earlier' : 'Other days'));
     for (const d of all) { const b = w.appendChild(el('button', '', day(d))); b.type = 'button'; b.addEventListener('click', async () => { if (d !== D.date && !days.has(d)) { b.disabled = true; const j = await window.SRSync.getFile(`vi/days/${d}.json`).catch(() => null); if (!b.isConnected) return; if (!good(j)) { b.textContent = 'not read'; return; } days.set(d, j); } open(d); }); }
   }
@@ -115,5 +146,5 @@
   const ALSO = { SPX: 'S&P 500', SPY: 'S&P 500', SP500: 'S&P 500', SPX500: 'S&P 500', IXIC: 'NASDAQ COMPOSITE', NASDAQ: 'NASDAQ COMPOSITE', QQQ: 'NASDAQ COMPOSITE', NDX: 'NASDAQ COMPOSITE', XAU: 'GOLD', XAG: 'SILVER', WTI: 'OIL', BITCOIN: 'BTC', DXY: 'US DOLLAR', DOLLAR: 'US DOLLAR', US10Y: 'US 10-YEAR YIELD', YIELD: 'US 10-YEAR YIELD', NATGAS: 'UNG', GAS: 'UNG' };
   function point(q) { if (!body || !body.isConnected) return false; const U = String(q || '').toUpperCase(), L = [...body.querySelectorAll('.vi-r')], is = (w) => L.find((r) => r.dataset.k.toUpperCase() === w), r = is(U) || is(ALSO[U]) || (U.length > 3 && L.find((x) => x.dataset.k.toUpperCase().includes(U))); if (!r) return false; r.open = true; setTimeout(() => r.scrollIntoView({ block: 'start' }), 60); return true; }
   const opened = () => { const r = body && body.isConnected ? body.querySelector('.vi-r[open]') : null; return r ? r.dataset.k : undefined; };
-  window.SRVi = { point, load, line, card, open, stand, does, state: () => ({ date: shown ? shown.date : null, seg, open: opened() }), data: () => D, _set: (d) => { D = good(d) ? d : null; at = Date.now(); } };
+  window.SRVi = { point, load, line, card, open, stand, does, state: () => ({ date: shown ? shown.date : null, seg, open: opened() }), data: () => D, _set: (d, l) => { D = good(d) ? d : null; at = vAt = Date.now(); V = goodList(l) ? l.videos : []; }, rows, since, fresh, seen: () => (D ? seenLine(D) : null) };
 })();
