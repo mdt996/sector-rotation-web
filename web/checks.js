@@ -115,6 +115,33 @@
     });
   }
 
+  // ---- build 217: what every closed trade brought, after fees, in euros at each day's rate (Matteo, 29 Dec 2026, his Revolut statement: every trade since 2 November,
+  // the closed ones too). One line an asset; a CFD apart from the share. A coin against its own average price here (the French whole-portfolio rule is the Taxes page's) ----
+  function closed(trades, y, fx) {
+    const R = window.SRTax.realised(trades, fx), years = Object.keys(R.years).map(Number).filter((k) => R.years[k].sales > 0).sort((a, b) => b - a); if (!years.length) return null; const Y = years.includes(y) ? y : years[0], M = new Map();
+    for (const x of R.years[Y].list) { const k = x.s + (x.cfd ? ' CFD' : ''), r = M.get(k) || { s: k, n: 0, gain: 0, d: '' }; r.n++; r.gain += x.gain; if (x.d > r.d) r.d = x.d; M.set(k, r); }
+    const rows = [...M.values()].sort((a, b) => b.gain - a.gain), div = (trades || []).filter((t) => t && t.side === 'D' && t.v > 0 && String(t.d).slice(0, 4) === String(Y)).reduce((q, t) => { const k = t.c === 'EUR' ? 1 : t.c === 'USD' ? fx(String(t.d).slice(0, 10)) : null; return k > 0 ? q + t.v / k : q; }, 0);
+    return { y: Y, years, rows, sum: rows.reduce((q, r) => q + r.gain, 0), up: rows.filter((r) => r.gain > 0).length, sales: R.years[Y].sales, div, missing: R.missing, open: R.missing ? [] : R.open.filter((p) => !p.short) };
+  }
+  const all3 = () => { try { return ((SRApp.config() || {}).trades || []).filter(Boolean); } catch (e) { return []; } };
+  const c2 = (v, sign) => `${v < 0 ? '−' : sign ? '+' : ''}€${Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, dm = (d) => new Date(String(d).slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  function openClosed(y) {
+    window.SRPlan.sheet('Closed trades', 'ck-sheet closed-sheet', (s) => {
+      const C = closed(all3(), y, window.SRTax.fxOf()); if (!C) { s.appendChild(el('p', 'bt-p', 'Nothing sold yet.')); return; }
+      if (C.years.length > 1) { const w = s.appendChild(el('div', 'vi-seg')); for (const k of C.years) { const b = w.appendChild(el('button', k === C.y ? 'is-on' : '', String(k))); b.type = 'button'; b.setAttribute('aria-pressed', String(k === C.y)); b.addEventListener('click', () => openClosed(k)); } }
+      const hd = s.appendChild(el('div', 'ck-h')); hd.appendChild(el('b', C.sum >= 0 ? 'up' : 'down', c2(C.sum, true))); hd.appendChild(el('span', '', 'after fees, in euros'));
+      const bar = s.appendChild(el('div', 'ck-bar')), dn = C.rows.length - C.up; bar.setAttribute('aria-hidden', 'true'); for (const [n, c] of [[C.up, 'is-ok'], [dn, 'is-bad']]) if (n) bar.appendChild(el('i', c)).style.flexGrow = n;
+      const lg = s.appendChild(el('div', 'ck-lg')); lg.appendChild(el('span', '', `${C.up} with a gain`)); lg.appendChild(el('span', '', `${dn} with a loss`));
+      const L = s.appendChild(el('div')), row = (box, a, b, v, cls) => { const q = box.appendChild(el('div', 'ck-r')), n = q.appendChild(el('span')); n.append(el('b', '', a), b ? ' ' + b : ''); q.appendChild(el('span')); q.appendChild(el('b', 'ck-e ' + (cls || ''), v)); return q; };
+      for (const r of C.rows) row(L, r.s, `${r.n > 1 ? `${r.n} sales, last ` : ''}${dm(r.d)}`, c2(r.gain, true), r.gain >= 0 ? 'up' : 'down'); if (C.div > 0) row(L, 'Dividends', 'before tax', c2(C.div, true), 'up');
+      const H = window.SRGuide ? window.SRGuide.holdings() : [], O = C.open.map((p) => ({ ...p, h: H.find((h) => h.ticker === p.s) })).filter((p) => p.h && p.h.value > 0).sort((a, b) => b.cost - a.cost);
+      if (O.length) { const w = s.appendChild(el('details', 'bt-more')); w.appendChild(el('summary', '', 'What you hold: paid in euros')); const v = O.reduce((q, p) => q + p.h.value, 0), k = O.reduce((q, p) => q + p.cost, 0); w.appendChild(el('p', 'bt-p', `Paid ${c2(k)} with fees, now ${c2(v)}.`));
+        for (const p of O) row(w, p.s, `paid ${c2(p.cost)}`, c2(p.h.value - p.cost, true), p.h.value >= p.cost ? 'up' : 'down'); w.appendChild(el('p', 'bt-p', 'Revolut counts US shares in dollars and leaves fees out: its % differs.')); }
+      const w = s.appendChild(el('details', 'bt-more')); w.appendChild(el('summary', '', 'How it is worked out'));
+      for (const x of ['From your Revolut trades: price times number, less both fees.', 'Dollars become euros at each day’s rate, when bought and when sold.', 'Several purchases: their average price.', ...(C.missing ? [`${C.missing} trades left out: no euro rate for that day yet.`] : []), 'Tax is not taken off: see Taxes.']) w.appendChild(el('p', 'bt-p', x));
+    });
+  }
+
   // the tiles
   function tiles(box, H) {
     const B = window.SRBets; if (!B) return null; const L = B.list(H), T = trades(); if (L.length < 3 && !T.length) return null;
@@ -126,6 +153,7 @@
       else { if (S.eff) add('bets', 'Same bets', `≈ ${B.sets(S)}`, `of ${B.known(S)} holdings`, '', () => B.open(H)); if (F && F.worst.loss < 0) add('fall', 'Worst fall', pct(F.worst.loss, 0), F.counted >= 0.8 ? 'of today\'s mix' : `on ${Math.round(100 * F.counted)}% of it`, 'down', () => openFall(H)); }
     }
     if (T.length >= 5) { const K = kept(), ok = K && K.of === T.length; add('sold', 'After you sold', ok ? eur(K.saved, true) : `${T.length} sales`, ok ? `${K.up} of ${K.n} rose` : 'tap to check', ok ? (K.saved >= 0 ? 'up' : 'down') : '', openSold); }
+    if (T.length && window.SRTax && window.SRTax.realised) { const C = closed(all3(), 0, window.SRTax.fxOf()); if (C) add('closed', 'Closed trades', eur(C.sum, true), `${C.up} of ${C.rows.length} up, ${C.y}`, C.sum >= 0 ? 'up' : 'down', () => openClosed(C.y)); }
     if (!g.children.length) { g.remove(); return null; } g.dataset.n = g.children.length; return g;
   }
 
@@ -135,5 +163,5 @@
     if (Date.now() - EV.at > 12 * 36e5 && window.SRSync && window.SRSync.getFile) { EV.at = Date.now(); Promise.resolve(window.SRSync.getFile('lab/events.json')).then((j) => { if (j && Array.isArray(j.events)) { EV.list = j.events; if (window.SRApp) SRApp.renderDraw('today'); } }).catch(() => { EV.at = Date.now() - 11 * 36e5; }); }
     now = now || Date.now(); return EV.list.filter((e) => e[0] > now && e[0] < now + 7 * 864e5 && NAME[e[1]]).map((e) => `${NAME[e[1]]} ${new Date(e[0]).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '')}`);
   }
-  window.SRChecks = { fall, follows, sold, tiles, ahead, openFall, openSold, curOf, _ev: EV };
+  window.SRChecks = { fall, follows, sold, tiles, ahead, openFall, openSold, curOf, _ev: EV, closed, openClosed };
 })();

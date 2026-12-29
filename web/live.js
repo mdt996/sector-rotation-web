@@ -1694,6 +1694,7 @@
     const num = (x) => (x >= 100 ? x.toFixed(2) : x >= 1 ? x.toFixed(3).replace(/0$/, '') : String(+x.toPrecision(4)));
     const out = [];
     for (const t of T) {
+      if (t.side !== 'B' && t.side !== 'S') continue;   // a dividend is not a trade
       const s = String(t.s || '').toUpperCase(); if (s !== sym && String(chartOf(s)).toUpperCase() !== sym) continue;
       const time = Math.floor(Date.parse(t.d) / 1000); if (!isFinite(time)) continue;
       let p = null;
