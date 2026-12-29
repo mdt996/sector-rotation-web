@@ -155,7 +155,9 @@
   //      "SEC0 = SMH 500", "MSTR 250,50 long", "QUTM = QQQ rough 100"
   //      "CASH 611.89" for the cash on the account; "pending" for an order not filled yet ("ANT 397.35 pending"): shown, but
   //      not counted, as its money is still in the cash
-  //      A line such as "Investments:" or "Revolut X:" names the account of the lines below it (Portfolio groups them) ----
+  //      A line such as "Investments:" or "Revolut X:" names the account of the lines below it (Portfolio groups them)
+  //      "3x" (or "x3"): a fund that repeats three times each DAY's move of what it follows ("PCFP = GOLD 3x 100 paid 98") ----
+  const LEVERED = { PCFP: { tracks: 'GOLD', times: 3, name: 'WisdomTree Gold 3x Daily Leveraged' } };   // known by their ticker alone (build 213)
   function parseHoldings(text) {
     const defaults = window.SR_HOLDINGS || [];
     if (!text || !String(text).trim()) return defaults.slice();
@@ -173,6 +175,8 @@
       // what was paid for it, for the tax a sale would cost: "paid 1800" (or "cost 1800")
       let paid = null;
       line = line.replace(/\b(?:paid|cost)\s*(?:€\s?)?(\d+(?:[.,]\d+)?)(?:\s?€|\s?eur(?:os?)?)?/i, (m, num) => { paid = parseFloat(num.replace(',', '.')); return ' '; });
+      let times = null;
+      line = line.replace(/\s(?:x\s?(\d(?:[.,]\d)?)|(\d(?:[.,]\d)?)\s?x)(?=\s|$)/i, (m, a, b) => { times = parseFloat(String(a || b).replace(',', '.')); return ' '; });
       // the amount: a number on its own, with or without a euro sign (tickers such as SEC0 are not numbers)
       let amount = null;
       line = line.replace(/(^|\s)(?:€\s?)?(\d+(?:[.,]\d+)?)(?:\s?€|\s?eur(?:os?)?)?(?=\s|$)/i, (m, pre, num) => { amount = parseFloat(num.replace(',', '.')); return pre + ' '; });
@@ -180,14 +184,15 @@
       const ticker = (parts[0] || '').split(/\s+/)[0];
       if (!ticker) continue;
       const rev = (window.SR_REVOLUT || []).find((r) => r.revolut_ticker === ticker);
-      const tracks = parts[1] ? parts[1].split(/\s+/)[0] : rev ? rev.us : ticker;
+      const lev = LEVERED[ticker], tracks = parts[1] ? parts[1].split(/\s+/)[0] : rev ? rev.us : lev ? lev.tracks : ticker;
+      if (times == null && lev && lev.tracks === tracks) times = lev.times;
       const d = defaults.find((h) => h.ticker === ticker), known = d && d.tracks === tracks;
-      const revName = rev && !d ? rev.ucits_name : '';
+      const revName = d ? '' : rev ? rev.ucits_name : lev ? lev.name : '';
       out.push({
         ticker, name: d ? d.name : revName, tracks,
         match: rough ? 'rough' : known ? d.match : tracks === ticker ? 'same' : 'close',
         long_term: long, note: known ? d.note : '', amount: amount > 0 ? amount : null, paid: paid > 0 ? paid : null,
-        account, pending,
+        account, pending, times: times > 0 && times !== 1 ? times : null,
       });
     }
     return out;

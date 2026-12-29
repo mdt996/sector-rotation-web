@@ -1640,7 +1640,7 @@
     XTZ: 100032, DOT: 100037, LINK: 100040, UNI: 100041, DOGE: 100043, AAVE: 100044, FIL: 100045, ALGO: 100046, ATOM: 100047, MANA: 100048, POL: 100056,
     HBAR: 100061, SOL: 100063, CRV: 100068, FET: 100079, SAND: 100084, AVAX: 100085, APT: 100315, ONDO: 100323, SEI: 100326, INJ: 100330, ARB: 100333,
     RENDER: 100334, OP: 100335, NEAR: 100337, TIA: 100338, SUI: 100340, ICP: 100417, TAO: 100418, HYPE: 100446, KAS: 100459, JUP: 100462,
-    SLV: 4430, ORCL: 1135, '8PSG.DE': 3393 };
+    SLV: 4430, ORCL: 1135, '8PSG.DE': 3393, GOLD: 18 };
   // build 184 (Matteo, 10 Dec 2026: "when you update my investments, the value never keeps up"): only the 34 symbols of the app's own list
   // and the coins above had a live price, so a holding that follows anything else (PPFD = SLV, a new Oracle) stayed at the euro amount typed
   // in for ever. Now any symbol of the nightly scan's catalogue (about 7,700 of eToro's assets) has its eToro id too.
@@ -1654,7 +1654,25 @@
   const idOfAny = (sym) => SRApp.idOf(sym) || LIVE_IDS[sym] || catalogueId(sym) || null;
   const COINS = new Set([...Object.keys(LIVE_IDS).filter((k) => LIVE_IDS[k] >= 100000), 'TON', 'PEPE', 'SHIB', 'BONK', 'EOS', 'IOTA', 'USDC', 'USDT']);
   const isCoin = (h) => !!h && h.ticker === h.tracks && COINS.has(h.ticker);
+  // a fund that repeats a multiple of each DAY's move of what it follows (build 213: PCFP, three times gold's): the multiple, or null
+  const timesOf = (h) => { if (h.times > 0) return h.times; const H = (S().holdings && S().holdings.data) || [], o = H.find((x) => x.ticker === h.ticker); return (o && o.times) || null; };
+  // what such a fund has made since its amount was typed: each day's move times x, one day on top of the other, as the fund itself does (its
+  // yearly fee, about 1%, not taken off). p0: the price then; rows: the daily closes; d0 and today: the days (UTC) of the two prices.
+  function daily(x, p0, d0, rows, today, now) {
+    let f = 1, p = p0; const go = (c) => { f *= Math.max(0, 1 + x * (c / p - 1)); p = c; };
+    for (const r of rows || []) if (r.close > 0 && r.date >= d0 && r.date < today) go(r.close);
+    go(now); return f;
+  }
+  const utcDay = (t) => new Date(t).toISOString().slice(0, 10), closesOf = new Map();   // id -> { day, rows }: the closes of what such a fund follows
+  function readCloses(id) {
+    const c = closesOf.get(id), day = utcDay(Date.now()); if (c && (c.day === day || c.busy)) return;
+    closesOf.set(id, { day: c ? c.day : '', rows: c ? c.rows : null, busy: true });
+    candles(id, 'OneDay', 250, 1).then((rows) => { closesOf.set(id, { day, rows }); computeLive(); SRApp.renderDraw('folio'); SRApp.renderDraw('foliototal'); }).catch(() => { setTimeout(() => closesOf.set(id, { day: '', rows: c ? c.rows : null }), 60000); });
+  }
   function liveOf(h) {
+    const l = liveOf1(h); if (l) l.times = l.proxy ? timesOf(h) : null; return l;   // its own price already has the multiple in it
+  }
+  function liveOf1(h) {
     const t = TWINS[h.ticker];
     if (t) return { id: t[0], symbol: t[1], proxy: false };
     const own = idOfAny(h.ticker);
@@ -1717,11 +1735,13 @@
     for (const h of holdingsLive()) {
       if (byRevx.has(h.ticker)) continue;
       const q = quotes.get(h.id); if (!q || !fx || !(q.conv > 0)) continue;
-      const pc = prevSync(h.id), eurNow = q.usd / fx.price, eurPrev = pc && fp ? (pc * q.conv) / fp : null;
-      const chg = eurPrev ? eurNow / eurPrev - 1 : null;
-      const r = b && b.rows[h.ticker];
-      const value = h.amount > 0 && r ? h.amount * (eurNow / (r.usd / r.fx)) : null;
-      out[h.ticker] = { chg, value, chgEur: value != null && chg != null ? value - value / (1 + chg) : null, proxy: h.proxy, symbol: h.symbol, at: q.at };
+      const pc = prevSync(h.id), eurNow = q.usd / fx.price, eurPrev = pc && fp ? (pc * q.conv) / fp : null, x = h.times;
+      const r = b && b.rows[h.ticker]; if (x && r) readCloses(h.id);
+      // three times gold's day, then turned into euros: the multiple is of the price in its own money, never of the dollar's move
+      const chg = !eurPrev ? null : x ? Math.max(0, 1 + x * (q.usd / (pc * q.conv) - 1)) * (fp / fx.price) - 1 : eurNow / eurPrev - 1;
+      const since = !r ? null : x ? daily(x, r.usd / q.conv, utcDay(r.at), (closesOf.get(h.id) || {}).rows, utcDay(Date.now()), q.usd / q.conv) * (r.fx / fx.price) : eurNow / (r.usd / r.fx);
+      const value = h.amount > 0 && r ? h.amount * since : null;
+      out[h.ticker] = { chg, value, chgEur: value != null && chg != null && chg > -1 ? value - value / (1 + chg) : null, proxy: h.proxy, symbol: h.symbol, times: x || null, at: q.at };
       if (value != null) { total += value; n++; prevTotal += value / (1 + (chg || 0)); if (h.long_term) lt += value; }
     }
     // holdings without a live price count at the amount typed in, so the total stays complete
@@ -1816,6 +1836,6 @@
   }
   // the part an asset page opens on (Markets' order-book ranking opens a coin on its Book)
   const wantPart = (p) => { if (typeof p === 'string' && p) avPartNow = p; };
-  window.SRLive = { _per: { candleOf, periodBars }, _store: { keep, cache, stats2, jumpsOf }, _macro: { MACRO, macroWords }, wantPart,  close, preload, positionPL, liveIdOf: idOfAny, isCoin, marketOpen: (id) => marketOf(id).open, market: marketOf, marketAsk, dayChange, _mk: MK, marketLine, agoText, onMarket: (f) => marketSeen.add(f), onTick, onBack, streamState: () => ({ ok: STREAM.ok, state: STREAM.state, lastTick: STREAM.lastTick, subs: STREAM.subs.size }), tickNow: () => runTicks(false), streaming, candleStats: () => Object.assign({}, stats), views: () => [...views], open, back, isOpen: () => !!sheet() && !sheet().hidden, quotes, search, assetView, poll, candles, kept, want, openAsset, place, show, liveOf };
+  window.SRLive = { _per: { candleOf, periodBars }, _daily: daily, _store: { keep, cache, stats2, jumpsOf }, _macro: { MACRO, macroWords }, wantPart,  close, preload, positionPL, liveIdOf: idOfAny, isCoin, marketOpen: (id) => marketOf(id).open, market: marketOf, marketAsk, dayChange, _mk: MK, marketLine, agoText, onMarket: (f) => marketSeen.add(f), onTick, onBack, streamState: () => ({ ok: STREAM.ok, state: STREAM.state, lastTick: STREAM.lastTick, subs: STREAM.subs.size }), tickNow: () => runTicks(false), streaming, candleStats: () => Object.assign({}, stats), views: () => [...views], open, back, isOpen: () => !!sheet() && !sheet().hidden, quotes, search, assetView, poll, candles, kept, want, openAsset, place, show, liveOf };
   init();
 })();

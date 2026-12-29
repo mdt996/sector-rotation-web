@@ -92,7 +92,7 @@
     const L = window.SRLive, h = f.h, l = h ? g(() => L.liveOf(h), null) : null, id = l ? +l.id : f.r ? +f.r.id : null, sym = h ? h.ticker : f.r.s, name = h ? h.name : f.r.n, lines = [];
     if (id && !g(() => L.quotes.get(id), null)) { g(() => L.want('assist', [id])); g(() => L.poll(true)); for (let i = 0; i < 12 && !g(() => L.quotes.get(id), null); i++) await new Promise((r) => setTimeout(r, 250)); }
     if (id) g(() => L.marketAsk([id])); const p = id ? g(() => L.quotes.get(id), null) : null, d = id ? g(() => L.dayChange(id), null) : null, chg = h && h.chg != null ? h.chg : d && d.chg != null ? d.chg : null;
-    const who = `${sym}${name && name !== sym ? ` (${name.length > 26 ? name.slice(0, 25) + '…' : name})` : ''}`, twin = l && l.symbol && l.symbol !== sym ? ` It follows ${l.symbol}.` : '';
+    const who = `${sym}${name && name !== sym ? ` (${name.length > 26 ? name.slice(0, 25) + '…' : name})` : ''}`, twin = l && l.symbol && l.symbol !== sym ? ` It follows ${l.times ? `${l.times}× each day's move of ` : ''}${l.symbol}.` : '';
     lines.push(p && p.price > 0 && !twin ? `${who}: ${price(p.price)}${chg != null ? `, ${pct(chg)} today` : ''}.` : `${who}${chg != null ? `: ${pct(chg)} today.` : twin ? '.' : ': no price has arrived yet.'}${twin}`);
     if (h) lines.push(`You hold ${eur(h.value)}${h.paid > 0 ? `, ${eur(h.value - h.paid, true)} (${pct(h.value / h.paid - 1)}) since you bought` : ''}.`); else lines.push('You do not hold it.');
     if (id && window.SROwn) { await Promise.race([g(() => window.SROwn.load(id), null), new Promise((r) => setTimeout(r, 2500))]); const o = g(() => window.SROwn.now(id, 'own'), null), e = g(() => window.SROwn.now(id, 'pe'), null); if (o || e) lines.push(`${o ? `Its own Shiller P/E is ${o.toFixed(1)}` : 'It has no Shiller P/E of its own'}${e ? `, its P/E ${e.toFixed(1)}` : ''}.`); }
@@ -109,7 +109,7 @@
   // ---- for his own Claude: the question and the figures, as text he sees before he copies it ----
   function forClaude(q, withMoney) {
     const M = money(), W = window.SRWatch.now(), z = g(() => window.SRCape.now(), null), L = [q.trim() || 'How is my portfolio doing?', '', `From my GainView app, ${new Date().toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}:`];
-    if (withMoney && M.H.length) { L.push(`Total ${eur(M.total)}${M.today != null ? `, ${eur(M.today, true)} today` : ''}.`); for (const h of M.H.slice().sort((a, b) => b.value - a.value)) L.push(`- ${h.ticker}${h.symbol && h.symbol !== h.ticker ? ` (follows ${h.symbol})` : ''}: ${eur(h.value)}${h.paid > 0 ? `, paid ${eur(h.paid)}` : ''}${h.chg != null ? `, ${pct(h.chg)} today` : ''}`); }
+    if (withMoney && M.H.length) { L.push(`Total ${eur(M.total)}${M.today != null ? `, ${eur(M.today, true)} today` : ''}.`); for (const h of M.H.slice().sort((a, b) => b.value - a.value)) L.push(`- ${h.ticker}${h.symbol && h.symbol !== h.ticker ? ` (follows ${h.times ? `${h.times}× each day's move of ` : ''}${h.symbol})` : ''}: ${eur(h.value)}${h.paid > 0 ? `, paid ${eur(h.paid)}` : ''}${h.chg != null ? `, ${pct(h.chg)} today` : ''}`); }
     if (z) L.push(`Shiller P/E of the S&P 500: ${z.v.toFixed(1)}.`); const bad = W.R.filter((r) => r.ok === false); if (bad.length) L.push('App problems: ' + bad.map((r) => `${r.name}: ${r.say}`).join(' '));
     for (const e of window.SRWatch.errors().slice(-3)) L.push(`Error: ${e.msg} (${e.src})`); L.push('', 'Analysis, not investment advice. Say what is uncertain.'); return L.join('\n');
   }

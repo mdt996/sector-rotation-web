@@ -26,7 +26,7 @@
   // L: [{ key, id, value, m: closes }] (no cash). total: everything held, cash included, for the shares of money.
   // Groups: the two closest are joined first, then on, as long as their holdings move together on average (average linkage).
   function build(L, total) {
-    const S = L.map((h) => ({ key: h.key, id: h.id, value: h.value, m: h.m, s: h.m ? swingOf(h.m) : null })), K = S.filter((h) => h.s != null && h.value > 0), out = { n: S.length, unknown: S.filter((h) => !K.includes(h)).map((h) => h.key), groups: [], eff: null, C: null, keys: [] };
+    const S = L.map((h) => ({ key: h.key, id: h.id, value: h.value, m: h.m, times: h.times || null, s: h.m ? swingOf(h.m) : null })), K = S.filter((h) => h.s != null && h.value > 0), out = { n: S.length, unknown: S.filter((h) => !K.includes(h)).map((h) => h.key), groups: [], eff: null, C: null, keys: [] };
     const n = K.length; if (n < 2) return out;
     const C = K.map(() => new Array(n).fill(0)); for (let i = 0; i < n; i++) { C[i][i] = 1; for (let j = i + 1; j < n; j++) C[i][j] = C[j][i] = K[i].id === K[j].id ? 1 : corrOf(K[i].m, K[j].m) || 0; }
     let G = K.map((_, i) => [i]); const link = (a, b) => { let s = 0; for (const i of a) for (const j of b) s += C[i][j]; return s / (a.length * b.length); };
@@ -36,7 +36,7 @@
     if (!(V > 0)) return out;
     out.eff = Math.max(1, sum * sum / V);   // the square of (swings if all moved as one / real swings): 1 when everything is one bet, n for n equal separate ones
     out.vol = Math.sqrt(V) / (total || L.reduce((p, h) => p + h.value, 0)) * Math.sqrt(252);
-    out.groups = G.map((g) => { const m = g.slice().sort((a, b) => K[b].value - K[a].value), near = (i) => { let q = null; for (const j of m) if (j !== i && (q == null || C[i][j] > C[i][q])) q = j; return q; }; return { keys: m.map((i) => K[i].key), value: m.reduce((p, i) => p + K[i].value, 0), money: m.reduce((p, i) => p + K[i].value, 0) / total, swings: m.reduce((p, i) => p + part[i], 0) / V, items: m.map((i) => { const q = near(i); return { key: K[i].key, value: K[i].value, near: q == null ? null : K[q].key, c: q == null ? null : C[i][q], same: q != null && K[i].id === K[q].id }; }) }; }).sort((a, b) => b.swings - a.swings);
+    out.groups = G.map((g) => { const m = g.slice().sort((a, b) => K[b].value - K[a].value), near = (i) => { let q = null; for (const j of m) if (j !== i && (q == null || C[i][j] > C[i][q])) q = j; return q; }; return { keys: m.map((i) => K[i].key), value: m.reduce((p, i) => p + K[i].value, 0), money: m.reduce((p, i) => p + K[i].value, 0) / total, swings: m.reduce((p, i) => p + part[i], 0) / V, items: m.map((i) => { const q = near(i); return { key: K[i].key, value: K[i].value, near: q == null ? null : K[q].key, c: q == null ? null : C[i][q], same: q != null && K[i].id === K[q].id, times: K[i].times }; }) }; }).sort((a, b) => b.swings - a.swings);
     const ord = out.groups.flatMap((g) => g.keys), ix = ord.map((k) => K.findIndex((h) => h.key === k)); out.keys = ord; out.C = ix.map((i) => ix.map((j) => C[i][j]));
     return out;
   }
@@ -51,7 +51,15 @@
     Promise.all(need.map(async (id) => { let rows = null; try { const k = await SRLive.kept(id, 'OneDay'); rows = k && k.rows && (k.all || k.rows.length > DAYS + 20) && Date.now() - k.at < 4 * 864e5 ? k.rows : await SRLive.candles(id, 'OneDay', 1000, 0); } catch (e) { rows = null; }
       const old = hist.get(id); if (rows && rows.length) hist.set(id, { at: Date.now(), m: closes(rows) }); else hist.set(id, { at: Date.now() - H12 + 600000, m: old ? old.m : null }); })).then(() => { busy = false; if (then) then(); });   // one that could not be read: again in ten minutes
   }
-  const list = (H) => (H || []).filter((h) => h.value > 0 && !h.pending && !/^CASH/i.test(h.ticker)).map((h) => { const l = window.SRLive && SRLive.liveOf ? SRLive.liveOf(h) : null, id = l && l.id ? l.id : null, x = id ? hist.get(id) : null; return { key: h.ticker, id: id || h.ticker, value: h.value, m: x ? x.m : null, asked: !id || !!x }; });
+  // a fund that repeats x times each day's move (build 213): its own history, made from what it follows, so its swings count x times here and
+  // in the worst fall. Kept by history, as the moves are.
+  const memoT = new WeakMap();
+  function times(m, x) {
+    if (!m || !(x > 0) || x === 1) return m; let k = memoT.get(m); if (!k) memoT.set(m, k = new Map()); if (k.has(x)) return k.get(x);
+    const o = new Map(); let p = null, v = 100; for (const d of [...m.keys()].sort()) { const c = m.get(d); if (p) v *= Math.max(0.0001, 1 + x * (c / p - 1)); p = c; o.set(d, v); } k.set(x, o); return o;
+  }
+  const HIST = { 3393: 18 };   // physical gold on Xetra closes hours before gold does: its days are read from gold's own, or the two look like different things
+  const list = (H) => (H || []).filter((h) => h.value > 0 && !h.pending && !/^CASH/i.test(h.ticker)).map((h) => { const l = window.SRLive && SRLive.liveOf ? SRLive.liveOf(h) : null, id = l && l.id ? HIST[l.id] || l.id : null, x = id ? hist.get(id) : null; return { key: h.ticker, id: id || h.ticker, value: h.value, m: x ? times(x.m, l.times) : null, asked: !id || !!x, times: l && l.times ? l.times : null, of: l ? l.symbol : '' }; });
   const totalOf = (H) => (H || []).filter((h) => h.value > 0 && !h.pending).reduce((p, h) => p + h.value, 0);
 
   // ---- its sheet (the tile on Portfolio: checks.js) ----
@@ -68,12 +76,12 @@
         const one = g.items.length === 1, d = s.appendChild(el(one ? 'div' : 'details', 'bt-g' + (one ? ' is-one' : ''))), h = d.appendChild(el(one ? 'div' : 'summary', 'bt-gh')), nm = h.appendChild(el('span', 'bt-n'));
         nm.appendChild(el('b', '', g.keys.join(' · ')));
         const bars = h.appendChild(el('span', 'bt-bars')); for (const [c, v] of [['is-m', g.money], ['is-s', g.swings]]) { const q = bars.appendChild(el('span', 'bt-bar ' + c)), t = q.appendChild(el('span', 'bt-tr')); t.appendChild(el('i')).style.width = Math.max(1, 100 * v / top) + '%'; q.appendChild(el('b', '', pc(v))); }
-        if (!one) for (const x of g.items) { const q = d.appendChild(el('div', 'bt-i')); q.appendChild(el('b', '', x.key)); q.appendChild(el('span', '', x.same ? `the same asset as ${x.near}` : `closest to ${x.near}, ${x.c.toFixed(2)}`)); q.appendChild(el('span', 'bt-v', pc(x.value / totalOf(H)))); }
+        if (!one) for (const x of g.items) { const q = d.appendChild(el('div', 'bt-i')); q.appendChild(el('b', '', x.key)); q.appendChild(el('span', '', x.same ? `the same asset as ${x.near}${x.times ? `, ${x.times}× a day` : ''}` : `closest to ${x.near}, ${x.c.toFixed(2)}`)); q.appendChild(el('span', 'bt-v', pc(x.value / totalOf(H)))); }
       }
       if (B.unknown.length) { const u = L.filter((h) => B.unknown.includes(h.key)); s.appendChild(el('p', 'bt-p', `Too little history to say: ${B.unknown.join(', ')} (${pc(u.reduce((p, h) => p + h.value, 0) / totalOf(H))} of your money).`)); }
       const f = s.appendChild(el('details', 'bt-more')); f.appendChild(el('summary', '', 'Every pair')); f.addEventListener('toggle', () => { if (f.open && !f.dataset.on) { f.dataset.on = '1'; map(f, B); } });
       const w = s.appendChild(el('details', 'bt-more')); w.appendChild(el('summary', '', 'How it is worked out'));
-      for (const x of ['Daily moves of the last 250 days. 1: always together. 0: unrelated.', 'Holdings are one bet when they move together at 0.70 or more.', 'Swings: how much of your ups and downs each group makes.', 'Links change: over the next 60 days, 83% of such pairs still held.', 'A fact about your holdings, not advice to sell any.']) w.appendChild(el('p', 'bt-p', x));
+      for (const x of ['Daily moves of the last 250 days. 1: always together. 0: unrelated.', 'Holdings are one bet when they move together at 0.70 or more.', 'Swings: how much of your ups and downs each group makes.', ...L.filter((h) => h.times).map((h) => `${h.key} counts ${h.times} times there: it repeats ${h.times}× each day's move of ${h.of}.`), 'Links change: over the next 60 days, 83% of such pairs still held.', 'A fact about your holdings, not advice to sell any.']) w.appendChild(el('p', 'bt-p', x));
     });
   }
   // every pair as a square: the stronger the colour, the more the two move together; a tap reads it
@@ -86,5 +94,5 @@
     let on = null;
     s.addEventListener('click', (ev) => { const b = s.getBoundingClientRect(), j = Math.floor(((ev.clientX - b.left) * W / b.width - X0) / c), i = Math.floor((ev.clientY - b.top) * (h * n) / b.height / h); if (i < 0 || j < 0 || i >= n || j >= n || i === j) return; if (on) on.classList.remove('is-on'); on = cells[i][j]; on.classList.add('is-on'); const v = B.C[i][j]; say.textContent = `${B.keys[i]} and ${B.keys[j]}: ${v.toFixed(2).replace('-', '−')}, ${v >= SAME ? 'one bet' : v >= 0.4 ? 'partly together' : v > -0.2 ? 'mostly separate' : 'opposite ways'}.`; });
   }
-  window.SRBets = { closes, corr, build, like, load, list, totalOf, open, known, sets, SAME, MIN, _hist: hist };
+  window.SRBets = { closes, times, corr, build, like, load, list, totalOf, open, known, sets, SAME, MIN, _hist: hist };
 })();

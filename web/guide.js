@@ -61,7 +61,7 @@
       const L = SR.liveFolio ? SR.liveFolio(h) : null;
       const own = HD.find((x) => x.ticker === h.ticker);
       const pend = !!(h.pending || (own && own.pending));   // an order not filled yet: shown apart, its money is still in the cash
-      return { ...h, pending: pend, pendingEur: pend ? h.amount || (own && own.amount) || 0 : 0, account: own ? own.account || '' : h.account || '', paid: h.paid != null ? h.paid : own ? own.paid : null, value: pend ? 0 : L && L.value != null ? L.value : h.amount || 0, chg: L ? L.chg : null, live: !!(L && L.value != null), symbol: L ? L.symbol : h.tracks };
+      return { ...h, pending: pend, pendingEur: pend ? h.amount || (own && own.amount) || 0 : 0, account: own ? own.account || '' : h.account || '', paid: h.paid != null ? h.paid : own ? own.paid : null, value: pend ? 0 : L && L.value != null ? L.value : h.amount || 0, chg: L ? L.chg : null, live: !!(L && L.value != null), symbol: L ? L.symbol : h.tracks, times: (L ? L.times : own && own.times) || null };
     });
   }
   function openHolding(h) {
@@ -74,7 +74,7 @@
     const r = (window.SR_REVOLUT || []).find((x) => x.revolut_ticker === t); if (SR.open) SR.open(r ? r.us : t);
   }
   // ---- costs: each fund's own yearly fee (TER, taken inside its price) and the French tax (31.4%) a sale would cost ----
-  const TAX = 0.314, TER_MORE = { SEC0: 0.0035, EXI2: 0.0051, IS0E: 0.0055 };
+  const TAX = 0.314, TER_MORE = { SEC0: 0.0035, EXI2: 0.0051, IS0E: 0.0055, PCFP: 0.0099 };
   const terOf = (t) => { if (TER_MORE[t] != null) return TER_MORE[t]; const r = (window.SR_REVOLUT || []).find((x) => x.revolut_ticker === t); return r && r.ter != null ? r.ter : null; };   // null: a share, no fund fee
   const gainOf = (h) => (h.live && h.paid > 0 && h.value >= 0 ? h.value - h.paid : null);
   const taxOf = (h, sold) => { const g = gainOf(h); return g == null ? null : g > 0 ? TAX * g * Math.min(1, (sold == null ? h.value : sold) / h.value) : 0; };
@@ -230,17 +230,17 @@
   }
 
   // ---- 12-month volatility of a mix (daily moves of what each part follows; cash does not move) ----
-  function series(sym) { const d = SRApp._store[sym]; if (!d || d.status !== 'ok' || !d.data.length) return null; const m = new Map(); let prev = null; for (const r of d.data) { if (prev) m.set(r.date, r.close / prev - 1); prev = r.close; } return m; }
-  function mixVol(parts) { // parts: [{ sym, eur }], sym 'CASH' or a US symbol
+  function series(sym) { const d = SRApp._store[sym === 'GOLD' || sym === '8PSG.DE' ? 'GLD' : sym]; if (!d || d.status !== 'ok' || !d.data.length) return null; const m = new Map(); let prev = null; for (const r of d.data) { if (prev) m.set(r.date, r.close / prev - 1); prev = r.close; } return m; }
+  function mixVol(parts) { // parts: [{ sym, eur, x }], sym 'CASH' or a US symbol; x: a fund that repeats x times each day's move
     const spy = series('SPY'), tot = parts.reduce((x, q) => x + q.eur, 0); if (!spy || !tot) return null;
-    const dates = [...spy.keys()].slice(-252), S = parts.filter((q) => q.eur > 0).map((q) => ({ w: q.eur / tot, m: q.sym === 'CASH' ? null : series(q.sym), cash: q.sym === 'CASH' }));
+    const dates = [...spy.keys()].slice(-252), S = parts.filter((q) => q.eur > 0).map((q) => ({ w: q.eur / tot, x: q.x || 1, m: q.sym === 'CASH' ? null : series(q.sym), cash: q.sym === 'CASH' }));
     const known = S.filter((q) => q.cash || q.m); if (known.reduce((x, q) => x + q.w, 0) < 0.6) return null;
-    const r = dates.map((dt) => { let a = 0, w = 0; for (const q of known) { const v = q.cash ? 0 : q.m.get(dt); if (v != null) { a += q.w * v; w += q.w; } } return w > 0.5 ? a / w : null; }).filter((x) => x != null);
+    const r = dates.map((dt) => { let a = 0, w = 0; for (const q of known) { const v = q.cash ? 0 : q.m.get(dt); if (v != null) { a += q.w * q.x * v; w += q.w; } } return w > 0.5 ? a / w : null; }).filter((x) => x != null);
     if (r.length < 120) return null;
     const mu = d3.mean(r); return Math.sqrt(d3.sum(r, (x) => (x - mu) ** 2) / (r.length - 1)) * Math.sqrt(252);
   }
-  const partsNow = (H) => H.filter((h) => h.value > 0).map((h) => ({ sym: h.ticker === 'CASH' ? 'CASH' : h.tracks, eur: h.value }));
-  const partsPlan = (H, st) => [...H.filter((h) => h.value > 0 && st.keep.has(h.ticker)).map((h) => ({ sym: h.tracks, eur: h.value })), ...st.T.map((l) => ({ sym: l.us || 'CASH', eur: st.size * l.w }))];
+  const partsNow = (H) => H.filter((h) => h.value > 0).map((h) => ({ sym: h.ticker === 'CASH' ? 'CASH' : h.tracks, eur: h.value, x: h.times }));
+  const partsPlan = (H, st) => [...H.filter((h) => h.value > 0 && st.keep.has(h.ticker)).map((h) => ({ sym: h.tracks, eur: h.value, x: h.times })), ...st.T.map((l) => ({ sym: l.us || 'CASH', eur: st.size * l.w }))];
 
   // ---- a bottom sheet: the "why" behind an order or a holding ----
   let sheetEl = null;
@@ -739,7 +739,8 @@
     const line = st.T ? lineFor(h, st.T) : null, kept = st.keep.has(h.ticker);
     setTimeout(() => { if (sheetEl) { sheetEl.dataset.k = 'holding'; sheetEl.dataset.t = h.ticker; } }, 0);
     sheet(`${h.ticker} · ${eurc(h.value)}`, (s) => {
-      s.appendChild(el('div', 'g-sheet-lead', `${nameOf(h.ticker, H) || h.name || h.ticker}${h.tracks && h.tracks !== h.ticker ? ` (follows ${h.tracks})` : ''}`));
+      s.appendChild(el('div', 'g-sheet-lead', `${nameOf(h.ticker, H) || h.name || h.ticker}${h.tracks && h.tracks !== h.ticker && !h.times ? ` (follows ${h.tracks})` : ''}`));
+      if (h.times) { const n = { GOLD: 'gold', SILVER: 'silver' }[h.tracks] || h.tracks; s.appendChild(el('div', 'g-hint g-times', `${h.times}× ${n}'s move of each day. Over weeks it can differ from ${h.times}× ${n}.`)); kv(s, 'Counts as', `${eur(h.times * h.value)} of ${n} in your risk: ${h.times}× its money`); }
       kv(s, 'Share', `${p0(h.value / (st.total || 1))} of your portfolio${h.chg != null ? ` · ${pct(h.chg)} today` : ''}`);
       stakeLines(s, h, stakeInfo(H));
       if (st.P) kv(s, 'In the plan', kept ? 'Kept outside the plan: the app never asks you to sell it.' : line ? `Plan line ${line.t}: target ${eur(st.size * line.w)}, you hold ${eur(st.cur[line.t] || 0)}.` : st.T && lineFor(h, allLines(st.p)) ? 'Part of the plan, but its signal is off: Today asks you to sell it.' : `Outside “${st.P.name}”: the set-up on Today would sell it. No deadline.`);

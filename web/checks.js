@@ -63,7 +63,7 @@
       if (F.now < 0) row('To be back at that top, it must rise', pct(1 / (1 + F.now) - 1), '');
       if (F.left.length) s.appendChild(el('p', 'bt-p', `Too little history, not counted: ${F.left.length > 3 ? `${F.left.slice(0, 2).join(', ')} and ${F.left.length - 2} more` : F.left.join(', ')} (${Math.round(100 * (1 - F.counted))}% of your money).`));
       const w = s.appendChild(el('details', 'bt-more')); w.appendChild(el('summary', '', 'How it is worked out'));
-      for (const x of [`What you hold now, in today's shares, since ${day(F.since, true)}.`, 'Not your own past: you may not have held it then.', by ? `It has followed ${by.name}: ${by.beta.toFixed(1)}% for each 1%, over 250 days.` : 'It follows neither Bitcoin nor the S&P 500 closely enough to say more.', 'A worse fall than any before is possible.']) w.appendChild(el('p', 'bt-p', x));
+      for (const x of [`What you hold now, in today's shares, since ${day(F.since, true)}.`, 'Not your own past: you may not have held it then.', ...F.K.filter((h) => h.times).map((h) => `${h.key} counts ${h.times} times: it repeats ${h.times}× each day's move of ${h.of}.`), by ? `It has followed ${by.name}: ${by.beta.toFixed(1)}% for each 1%, over 250 days.` : 'It follows neither Bitcoin nor the S&P 500 closely enough to say more.', 'A worse fall than any before is possible.']) w.appendChild(el('p', 'bt-p', x));
     });
   }
   function path(box, F) {
@@ -80,7 +80,7 @@
   // what a sold ticker is on eToro: itself, or the fund the app already prices it by (your holdings, the default list, Revolut's table), never a rough one
   const assetOf = (s) => {
     const st = SRApp._store && SRApp._store.holdings, D = (window.SR_HOLDINGS || []).find((x) => x.ticker === s), H = ((st && st.data) || []).find((x) => x.ticker === s), R = (window.SR_REVOLUT || []).find((x) => x.revolut_ticker === s);
-    if (D && D.match === 'rough') return null; return SRLive.liveOf({ ticker: s, tracks: (H && H.tracks) || (D && D.tracks) || (R && R.us) || s });
+    if (D && D.match === 'rough') return null; const a = SRLive.liveOf({ ticker: s, tracks: (H && H.tracks) || (D && D.tracks) || (R && R.us) || s }); return a && a.times ? null : a;   // three times each day's move is not the move since the sale: said as not priced
   };
   // the currency an asset is priced in: from eToro's own conversion rate, else from its listing; '' = not known, so not counted
   function curOf(symbol, conv) { const x = /\.([A-Z]{1,4})$/.exec(symbol || ''), k = x ? x[1] : ''; if (conv > 0 && Math.abs(conv - 1) < 1e-6) return 'USD'; if (!k || k === 'US') return conv > 0 ? '' : 'USD'; if (k === 'L') return conv > 0 ? 'GBP' : ''; return /^(DE|F|PA|AS|MI|MC|BR|HE|LS|IR|VI)$/.test(k) ? 'EUR' : ''; }
