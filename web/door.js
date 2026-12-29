@@ -64,7 +64,7 @@
   }
   function clear() { for (let i = 0; i < 6 && document.querySelector('.g-sheet-back, #sc-sheet, #settings:not([hidden])'); i++) window.appBack(); if (window.SRLive.isOpen()) window.SRLive.close(); }
   // Jarvis's look changes nothing he chose: line or candles, the period, the candle's size and the part of the page are his again on the next asset he opens
-  const HIS = ['sr.avMode', 'sr.qrange', 'sr.frame'];
+  const HIS = ['sr.avMode', 'sr.qrange', 'sr.frame', 'sr.cper'];
   function look1(o) { const L = window.localStorage, was = HIS.map((k) => L.getItem(k)); window.SRLive.show({ ...o, look: true }); HIS.forEach((k, i) => { try { if (was[i] == null) L.removeItem(k); else L.setItem(k, was[i]); } catch (e) { /* kept as shown */ } }); }
   let bar = null, barT = 0;
   function say(t) { clearTimeout(barT); if (bar) bar.remove(); bar = null; if (!t) return; bar = el('button', 'jv-bar'); bar.type = 'button'; bar.setAttribute('role', 'status'); bar.append(el('b', '', 'Jarvis:'), document.createTextNode(' ' + t)); bar.addEventListener('click', () => say('')); document.body.appendChild(bar); barT = setTimeout(() => say(''), 9000); }

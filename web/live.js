@@ -455,6 +455,17 @@
     // candles; they are made from the daily ones where those reach and from the weeks before (deep.js months)
     { k: '1M', iv: 'OneWeek', n: 1000, sec: 2629746, show: 120, month: true },
   ];
+  // build 209: the candle size of a period, so that it shows some 40 to 260 candles; a market that never closes has more of them
+  function candleOf(k, coin, now) {
+    if (k === 'YTD') { const d = (now - Date.UTC(now.getUTCFullYear(), 0, 1)) / 864e5; return d < 8 ? (coin ? '1H' : '30m') : d < 45 ? (coin ? '4H' : '1H') : '1D'; }
+    return { '1D': coin ? '15m' : '5m', '1W': coin ? '1H' : '30m', '1M': coin ? '4H' : '1H', '3M': '1D', '6M': '1D', '1Y': '1D', '3Y': '1W', '5Y': '1W', Max: '1M' }[k] || '1D';
+  }
+  // how many of the candles (oldest first, `time` in seconds) belong to the period: counted back from the last one, as the line does; a market that closes at night shows its last session
+  function periodBars(B, r, now) {
+    const n = B.length, end = B[n - 1].time * 1000; if (r.span === Infinity) return n; let from = r.ytd ? Date.UTC(new Date(now).getUTCFullYear(), 0, 1) : end - r.span, i = n - 1;
+    if (r.day) for (let k = n - 1; k > 0 && B[k].time * 1000 > from; k--) if (B[k].time - B[k - 1].time > 3 * 3600) { from = B[k].time * 1000; break; }
+    while (i > 0 && B[i - 1].time * 1000 >= from) i--; return Math.min(n, Math.max(20, n - i));   // at least twenty: the first minutes of a day, or the first days of a year
+  }
   let vid = 0;
   const views = new Set(); // open asset pages, for Back (fullscreen, drawing mode)
   function assetView(root, inst, opts) {
@@ -534,7 +545,7 @@
     const sub = meta.appendChild(el('div', 'av-sub', hasKeys() ? 'Connecting…' : 'Add your eToro keys in Settings for live prices.'));
     const badge = meta.appendChild(el('span', 'av-zone', ''));
     const frames = wrap.appendChild(el('div', 'av-ranges'));
-    for (const f of FRAMES) { const b = frames.appendChild(el('button', '', f.k)); b.type = 'button'; b.addEventListener('click', () => { frame = f; lsSet('sr.frame', f.k); drawBell(); syncFrameBtn(); openFrames(false); resetComparisonFrame(); load(true); }); }
+    for (const f of FRAMES) { const b = frames.appendChild(el('button', '', f.k)); b.type = 'button'; b.addEventListener('click', () => { per = null; lsSet('sr.cper', 'size'); lsSet('sr.frame', f.k); useFrame(f); openFrames(false); }); }
     drawBell();
     // ---- the price over a period, as on eToro: one line, the change, the high and the low. The candles, the signals and the
     //      drawing tools are one tap away ("detail"); the choice is kept ----
@@ -544,17 +555,38 @@
       { k: '6M', iv: 'OneDay', n: 200, span: 183 * 864e5, say: 'in 6 months' }, { k: 'YTD', iv: 'OneDay', n: 370, ytd: true, say: 'this year' },
       { k: '1Y', iv: 'OneDay', n: 400, span: 366 * 864e5, say: 'in a year' }, { k: '3Y', iv: 'OneWeek', n: 170, span: 3 * 366 * 864e5, say: 'in 3 years' },
       { k: '5Y', iv: 'OneWeek', n: 280, span: 5 * 366 * 864e5, say: 'in 5 years' }, { k: 'Max', iv: 'OneWeek', n: 1000, span: Infinity, say: 'since' }];
+    // build 209 (idea 1 of the three; Matteo, 29 Dec 2026: "Build the idea you recommend"): the line's period buttons under the candles too, in the same place. The period picks the
+    // candle size (one made for its number of candles); a size chosen by hand (Tools, Candles) keeps its own view and no period is lit. The choice is `sr.cper` (NEW KEY: a period, or
+    // "size"); `sr.frame` stays the size chosen by hand, and the one behind the simple line, whose signal so stays on daily candles.
+    const coinLike = /crypto/i.test(String(inst.type || inst.cls || '')) || (+inst.id >= 100000 && +inst.id < 200000);   // eToro's coins: ids 100000 to 100594 (Dec 2026)
+    const byKey = (k) => FRAMES.find((f) => f.k === k) || FRAMES.find((f) => f.k === '1D'), frameFor = (r) => byKey(candleOf(r.k, coinLike, new Date()));
+    const cperOf = () => { const v = lsGet('sr.cper', null); return v || (lsGet('sr.frame', '1D') === '1D' ? '6M' : 'size'); };
+    const useFrame = (f) => { frame = f; drawBell(); syncFrameBtn(); pSync(); resetComparisonFrame(); load(true); };
+    let per = null, perAt = null;   // the period on the candles, and the view it was drawn with (his own zoom or drag puts the button out)
     let mode = lsGet('sr.avMode', 'quick') === 'detail' ? 'detail' : 'quick', qr = QR.find((r) => r.k === lsGet('sr.qrange', '1D')) || QR[0], qPts = null, qSeq = 0, qAt = 0, qHover = null;
     const quick = el('section', 'av-quick'); wrap.insertBefore(quick, frames);
     const qHead = quick.appendChild(el('div', 'av-qhead'));
     const qBox = quick.appendChild(el('div', 'av-qchart'));
     const qBtns = quick.appendChild(el('div', 'av-qr'));
     for (const r of QR) { const b = qBtns.appendChild(el('button', r === qr ? 'is-on' : '', r.k)); b.type = 'button'; b.setAttribute('aria-pressed', String(r === qr)); b.addEventListener('click', () => { qr = r; lsSet('sr.qrange', r.k); for (const x of qBtns.children) { x.classList.toggle('is-on', x === b); x.setAttribute('aria-pressed', String(x === b)); } qLoad(); }); }
+    const pRow = el('div', 'av-qr av-pr'); pRow.setAttribute('role', 'group'); pRow.setAttribute('aria-label', 'Period of the chart');
+    for (const r of QR) { const b = pRow.appendChild(el('button', '', r.k)); b.type = 'button'; b.addEventListener('click', () => usePeriod(r.k, true)); }
+    const pSync = () => { for (const b of pRow.children) { const on = !!per && b.textContent === per.k; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on)); } };
+    function usePeriod(k, his) { const r = QR.find((x) => x.k === k); if (!r) return; per = r; if (his) { lsSet('sr.cper', k); if (qr !== r) { const b = [...qBtns.children].find((x) => x.textContent === k); qr = r; lsSet('sr.qrange', k); for (const x of qBtns.children) { x.classList.toggle('is-on', x === b); x.setAttribute('aria-pressed', String(x === b)); } } } const f = frameFor(r); if (f !== frame) useFrame(f); else { pSync(); toPeriod(); } }
+    // the candles of the period, to the right edge: set again after each drawing, until he moves the chart himself
+    function toPeriod() {
+      if (!per || !bars.length) return; const n = bars.length, w = periodBars(bars, per, Date.now()); perAt = { w: w + Math.max(1, Math.round(w * 0.03)), r: Math.max(1, Math.round(w * 0.03)) };
+      try { ch.span({ from: n + perAt.r - perAt.w, to: n + perAt.r }); } catch (e) { perAt = null; }
+    }
+    const perMoved = () => { if (!per || !perAt || !bars.length || dead) return; let v = null; try { v = ch.lw().chart.timeScale().getVisibleLogicalRange(); } catch (e) { return; } if (v && (Math.abs((v.to - v.from) - perAt.w) > Math.max(1.5, perAt.w * 0.04) || Math.abs((v.to - bars.length) - perAt.r) > Math.max(1.5, perAt.w * 0.04))) { per = null; pSync(); } };
     const qRow = quick.appendChild(el('div', 'av-qrow')), qMore = qRow.appendChild(el('button', 'av-qmore', 'Candles and tools ›')); qMore.type = 'button';
     const capeQ = window.SRCape ? qRow.appendChild(window.SRCape.chip(false, inst)) : null, capeC = window.SRCape ? window.SRCape.chip(true, inst) : null;   // build 199, 201: the Shiller P/E on both charts, the company's own or the US market's
     const qBack = el('button', 'av-qmore av-qback', '‹ Simple price chart'); qBack.type = 'button'; wrap.insertBefore(qBack, frames);
-    function setMode(m) { mode = m; lsSet('sr.avMode', m); page.classList.toggle('is-quick', m === 'quick'); quick.hidden = m !== 'quick'; qBack.hidden = m === 'quick'; if (m === 'quick') qLoad(); else { if (chFit) chFit(); if (ch.fit) ch.fit(); } }
-    qMore.addEventListener('click', () => setMode('detail')); qBack.addEventListener('click', () => setMode('quick'));
+    function setMode(m) { mode = m; lsSet('sr.avMode', m); page.classList.toggle('is-quick', m === 'quick'); quick.hidden = m !== 'quick'; qBack.hidden = m === 'quick'; pRow.hidden = m === 'quick'; if (m === 'quick') qLoad(); else { if (chFit) chFit(); if (ch.fit) ch.fit(); } }
+    // from the line to the candles: the same period from three months up; for a shorter one the period last used on the candles (they open on daily candles, not on this morning's)
+    const toCandles = () => { setMode('detail'); const k = cperOf(); if (k === 'size') return; const long = qr.span >= 90 * 864e5 || qr.ytd; usePeriod(long ? qr.k : k, !!long); };
+    const toLine = () => { per = null; setMode('quick'); const f = byKey(lsGet('sr.frame', '1D')); if (f !== frame) useFrame(f); };   // the signal under the line stays the usual one
+    qMore.addEventListener('click', toCandles); qBack.addEventListener('click', toLine);
     // ---- "meanwhile" (build 151; Matteo, 26 Nov 2026: "sometimes it takes too long to load, do you have any chart to show
     // meanwhile you sync with eToro?"): while eToro's candles are on their way, a plain line of what the phone ALREADY has, in the
     // chart's place: this asset's daily closes kept on the device, or the three months of the nightly scan. Both are eToro's own
@@ -635,7 +667,7 @@
     verdictEl.tabIndex = -1;
     miniEl.setAttribute('aria-label', 'View signal details');
     miniEl.addEventListener('click', () => { if (mode === 'quick') setMode('detail'); if (!(ch.isFull && ch.isFull())) { avPartNow = 'Signal'; drawJump(); } verdictEl.focus({ preventScroll: true }); verdictEl.scrollIntoView({ block: 'nearest' }); });   // build 183: the Signal tab, opened   // the action on the timeframe shown, with its probability and the record of past entries
-    const box = wrap.appendChild(el('div', 'av-chart'));
+    const box = wrap.appendChild(el('div', 'av-chart')); wrap.appendChild(pRow); for (const t of ['pointerup', 'pointercancel', 'touchend', 'wheel']) box.addEventListener(t, () => setTimeout(perMoved, 350), { passive: true });
     const taBox = side.appendChild(el('div', 'av-ta'));
     const aboutBox = side.insertBefore(el('section', 'av-about'), taBox); aboutBox.hidden = true;
     setTimeout(() => { if (dead) return; posSoon(); const tPos = setInterval(() => { if (dead) clearInterval(tPos); else posSoon(); }, 10000); }, 600);
@@ -714,12 +746,11 @@
     const ovRow = el('div', 'ch-ovr');   // the chart's own buttons, side by side where they fit
     function placeVerdict() { const ov = ch.overlay; if (ov && miniEl.parentNode !== ovRow) { ov.insertBefore(ovRow, ov.querySelector('.ch-liqkey')); ovRow.appendChild(miniEl); if (capeC) ovRow.appendChild(capeC); }   /* build 183: the signal is a chip on the chart */ if (ch.isFull && ch.isFull()) return;
       // the signal's card: under the chart on a wide page; on a phone the first of the parts, under their tabs, so the tabs follow the chart (build 183)
-      if (page.classList.contains('is-wide') || opts.embed) { if (box.nextSibling !== verdictEl) wrap.insertBefore(verdictEl, box.nextSibling); } else if (side.firstChild !== verdictEl) side.prepend(verdictEl); }
+      if (page.classList.contains('is-wide') || opts.embed) { if (pRow.nextSibling !== verdictEl) wrap.insertBefore(verdictEl, pRow.nextSibling); } else if (side.firstChild !== verdictEl) side.prepend(verdictEl); }
     const phoneH = () => { const m = box.querySelector('.ch-main'), S = page.closest('.sheet'), head = S && S.querySelector('.search-head'); if (!m) return 0;
       const above = m.getBoundingClientRect().top - page.getBoundingClientRect().top, top = head ? head.getBoundingClientRect().bottom : 0;
-      return Math.round(Math.max(300, Math.min(760, Math.round(window.innerHeight * 0.72), window.innerHeight - top - above - 14))); };   // build 183: at most 72% of the screen, so the parts' tabs show under it
-    const coinLike = /crypto/i.test(String(inst.type || inst.cls || '')) || (+inst.id >= 100000 && +inst.id < 200000);   // eToro's coins: ids 100000 to 100594 (Dec 2026)
-    const ch = SRChart.create(box, { id: inst.id, coin: coinLike, compact: true, onSimple: () => setMode('quick'), priceFormat: fmtP, onFull, onRange: showComparisonRange, onCompare: () => setCompareOpen(comparePanel.hidden), height: () => (opts.embed && window.innerWidth >= 1100 ? Math.max(400, window.innerHeight - 380) : page.classList.contains('is-wide') ? Math.max(460, window.innerHeight - 250) : phone() ? phoneH() : 0), onPick: (hit) => showPick(hit), onPan: () => { if (pickBox && !pickBox.hidden) pickBox.hidden = true; }, onHover: (bar) => { hovering = !!bar; if (!bar) header(); } });
+      return Math.round(Math.max(300, Math.min(760, Math.round(window.innerHeight * 0.72) - pRow.offsetHeight, window.innerHeight - top - above - 14 - pRow.offsetHeight))); };   // build 183: at most 72% of the screen, so the parts' tabs show under it (and the periods, build 209)
+    const ch = SRChart.create(box, { id: inst.id, coin: coinLike, compact: true, onSimple: () => toLine(), priceFormat: fmtP, onFull, onRange: showComparisonRange, onCompare: () => setCompareOpen(comparePanel.hidden), height: () => (opts.embed && window.innerWidth >= 1100 ? Math.max(400, window.innerHeight - 380) : page.classList.contains('is-wide') ? Math.max(460, window.innerHeight - 250) : phone() ? phoneH() : 0), onPick: (hit) => showPick(hit), onPan: () => { if (pickBox && !pickBox.hidden) pickBox.hidden = true; }, onHover: (bar) => { hovering = !!bar; if (!bar) header(); } });
 
     // build 183: the time frames behind one button at the start of the chart's tools ("1D ▾"); their row opens above the tools and
     // closes once a frame is chosen. In the full view the row shows as before.
@@ -1218,12 +1249,12 @@
       return out;
     }
     // the candles asked for by set(): put back after each drawing until the chart is complete, or he touches it
-    let goBars = null; function toBarsAsked() { if (!goBars || !bars.length) return; if (Date.now() > goBars.till) { goBars = null; return; } try { const n = bars.length; ch.lw().chart.timeScale().setVisibleLogicalRange({ from: n + goBars.r - goBars.w, to: n + goBars.r }); } catch (e) { goBars = null; } }
+    let goBars = null; function toBarsAsked() { if (!goBars || !bars.length) return; if (Date.now() > goBars.till) { goBars = null; return; } try { const n = bars.length; ch.span({ from: n + goBars.r - goBars.w, to: n + goBars.r }); } catch (e) { goBars = null; } }
     function paint(fit) {
-      if (dead) return; if (goBars) setTimeout(toBarsAsked, 0);
+      if (dead) return; if (goBars) setTimeout(toBarsAsked, 0); else if (per) setTimeout(toPeriod, 0);
       for (const b of frames.children) b.setAttribute('aria-selected', String(b.textContent === frame.k));
       syncFrameBtn();
-      ch.setBars(bars, frame, fit); if (ch.setSource) { const e = bars.findIndex((b) => b.src !== 'y'); ch.setSource(e > 0 ? bars[e].time : null); } ch.setZones(L); ch.setFair(fairOf()); ch.setLevels(srLevels()); benchSoon();
+      ch.setBars(bars, frame, fit); if (per && !goBars) toPeriod(); if (ch.setSource) { const e = bars.findIndex((b) => b.src !== 'y'); ch.setSource(e > 0 ? bars[e].time : null); } ch.setZones(L); ch.setFair(fairOf()); ch.setLevels(srLevels()); benchSoon();
       const frameChanged = frame !== compareFrame;
       compareFrame = frame; compareKey = '';
       if (compareAsset) { if (frameChanged) loadComparison(); else renderComparison(); }
@@ -1243,7 +1274,7 @@
           const draw = (Ln) => ({ type: 'line', kind: Ln.kind, broken: Ln.brk >= 0, major: !!Ln.major, span: Ln.span, agree: (Ln.agree || []).length, now: Ln.now, tag: `${Ln.kind === 'sup' ? 'support' : 'resistance'} ${fmtP(Ln.now)}`, full: lineText(Ln, day) + `, drawn from ${day(Ln.i)} on the ${frame.k} chart`, a: { t: tm(Ln.i), p: Ln.p1 }, b: { t: tm(Ln.j), p: Ln.p2 }, pts: Ln.pts.map(([i, q]) => ({ t: tm(i), p: q })) });
           const pick = (from, to, max, full) => window.SRTA.trendview(pool, src, from, to, Math.max(1, max - strict.length), full).filter(notEdge);
           if (ch.setTrend) ch.setTrend((from, to, max, full) => pick(from, to, max, full).map(draw));
-          const first = pick(Math.max(0, src.length - (frame.show || 160)), src.length - 1, 4);   // listed under the chart: the lines of the chart's first view
+          const seen = per ? Math.max(40, periodBars(bars, per, Date.now())) : frame.show || 160, first = pick(Math.max(0, src.length - seen), src.length - 1, 4);   // listed under the chart: the lines of the chart's first view
           const yEnd = bars.findIndex((b) => b.src !== 'y');
           for (const Ln of first) Ln.text = lineText(Ln, day) + (yEnd > 0 && Ln.i < yEnd ? '; it starts in Yahoo\'s years' : '');
           if (first.length || strict.length) geo.lines = strict.concat(first);
@@ -1251,7 +1282,7 @@
           // a wedge or triangle (two of the first view's lines closing in) and a flag or pennant (a sharp move, then a pause):
           // shaded and named on the chart, a card on a tap and under the chart, with what such shapes were followed by before
           shapes = [];
-          try { const sh = window.SRTA.shape ? window.SRTA.shape(first, src) : null; if (sh && sh.s >= src.length - (frame.show || 160)) shapes.push(shapeOf(sh, false, tm)); } catch (e) { /* no shape */ }   // one that starts on the first view (the record counts the same)
+          try { const sh = window.SRTA.shape ? window.SRTA.shape(first, src) : null; if (sh && sh.s >= src.length - seen) shapes.push(shapeOf(sh, false, tm)); } catch (e) { /* no shape */ }   // one that starts on the first view (the record counts the same)
           try { const fl = window.SRTA.flag ? window.SRTA.flag(src) : null; if (fl) shapes.push(shapeOf(fl, true, tm)); } catch (e) { /* no flag */ }
           for (const S of shapes) A2.push(S.auto);
           for (const Ln of strict) A2.push(draw(Ln));
@@ -1409,23 +1440,24 @@
       try { paint(fit); } catch (e) { drawErr = String((e && e.message) || e).slice(0, 80); if (window.console) console.error(e); }
       if (drawErr) failed('The chart could not be drawn (' + drawErr + '). Tell me this message.', false);
       try { liveCandle(); header(); facts(); } catch (e) { if (window.console) console.error(e); }
+      if (per && bars.length < 30 && (frame.month || frame.k === '1W')) { const f = byKey(frame.month ? '1W' : '1D'); if (f !== frame) useFrame(f); }   // a young asset: a handful of months or weeks says nothing, one size smaller
     }
     const capeSync = () => { if (!window.SRCape || dead) return; capeQ.sync(); capeC.sync(); if (capeV) capeV.sync(); capeTool.setAttribute('aria-pressed', String(window.SRCape.on())); ch.setCape(window.SRCape.line(inst.id)); };
     const capeOff = window.SRCape ? window.SRCape.onChange(() => { capeSync(); if (mode === 'quick') qDraw(); }) : null; if (window.SRCape) { want(who + '-cape', [window.SRCape.SPX]); capeSync(); if (window.SROwn) window.SROwn.load(inst.id, () => { if (dead) return; capeSync(); if (mode === 'quick') qDraw(); }); }
     const tick = () => { if (dead) return; if (capeQ) { capeQ.sync(); capeC.sync(); if (capeV) capeV.sync(); } liveCandle(); renderComparison(); header(); facts(); if (mode === 'quick' && qHover == null && Date.now() - qAt > 2000) qDraw(); };
     ticks.add(tick);
     want(who, [inst.id]);
-    setMode(mode);
+    setMode(mode); if (mode === 'detail' && cperOf() !== 'size') { per = QR.find((r) => r.k === cperOf()) || null; if (per) { frame = frameFor(per); drawBell(); syncFrameBtn(); } } pSync();
     load(true);
     // build 205: what the page shows (part, simple line or candles, period, candle size, the candles on screen counted from the last one), and the way back to it
     const lr = () => { try { return ch.lw().chart.timeScale(); } catch (e) { return null; } };
-    function state() { const v = mode === 'detail' && lr() ? lr().getVisibleLogicalRange() : null; return { part: avPartNow, mode, range: qr.k, frame: frame.k, bars: v && bars.length ? [+(v.to - v.from).toFixed(1), +(v.to - bars.length).toFixed(1)] : null, full: !!(ch.isFull && ch.isFull()) }; }
+    function state() { const v = mode === 'detail' && lr() ? lr().getVisibleLogicalRange() : null; return { part: avPartNow, mode, range: qr.k, frame: frame.k, per: mode === 'detail' && per ? per.k : null, bars: v && bars.length ? [+(v.to - v.from).toFixed(1), +(v.to - bars.length).toFixed(1)] : null, full: !!(ch.isFull && ch.isFull()) }; }
     function set(o) {
       if (o.part) { avPartNow = o.part; drawJump(); }
       if (o.range && QR.some((r) => r.k === o.range) && o.range !== qr.k) { const b = [...qBtns.children].find((x) => x.textContent === o.range); if (b) b.click(); }
-      if (o.frame && o.frame !== frame.k) { const b = [...frames.children].find((x) => x.textContent === o.frame); if (b) b.click(); }
-      if (o.mode && o.mode !== mode) setMode(o.mode);
-      if (o.bars) { goBars = { w: o.bars[0], r: o.bars[1], till: Date.now() + 15e3 }; box.addEventListener('pointerdown', () => { goBars = null; }, { once: true, capture: true }); toBarsAsked(); }
+      if (o.per) usePeriod(o.per, false); else if (o.frame && o.mode !== 'quick' && (per || o.frame !== frame.k)) { const b = [...frames.children].find((x) => x.textContent === o.frame); if (b) b.click(); }
+      if (o.mode && o.mode !== mode) { if (o.mode === 'quick') toLine(); else setMode(o.mode); }
+      if (o.bars && !o.per) { goBars = { w: o.bars[0], r: o.bars[1], till: Date.now() + 15e3 }; box.addEventListener('pointerdown', () => { goBars = null; }, { once: true, capture: true }); toBarsAsked(); }
       if (o.full && !(ch.isFull && ch.isFull())) { const b = box.querySelector('.ch-btn[data-k="full"]'); if (b) setTimeout(() => { if (!dead) b.click(); }, 600); }
     }
     const api = { id: inst.id, sym: inst.symbol, name: inst.name || '', state, set, timing: () => lastLoad, back: () => { if (ch.back()) return true; if (comparePanel.hidden) return false; setCompareOpen(false); return true; }, destroy() { dead = true; if (capeOff) { capeOff(); want(who + '-cape', []); } if (obk) obk.destroy(); if (pageRO) pageRO.disconnect(); clearTimeout(compareTimer); ticks.delete(tick); want(who, []); want(compareWho, []); if (studyLive) want('fairref-' + inst.id, []); views.delete(api); ch.destroy(); } };
@@ -1749,7 +1781,7 @@
   async function preload(ids) {
     if (Date.now() - preloaded < 30 * 60e3 || (navigator.connection && navigator.connection.saveData) || !hasKeys()) return;
     preloaded = Date.now();
-    const fr = FRAMES.find((f) => f.k === lsGet('sr.frame', '1D')) || FRAMES.find((f) => f.k === '1D');
+    const cp = lsGet('sr.avMode', 'quick') === 'detail' ? lsGet('sr.cper', null) : null, fr = FRAMES.find((f) => f.k === (cp && cp !== 'size' ? candleOf(cp, false, new Date()) : lsGet('sr.frame', '1D'))) || FRAMES.find((f) => f.k === '1D');
     for (const id of [...new Set(ids)].filter((x) => x > 0).slice(0, 24)) {
       try {
         const kd = await kept(id, 'OneDay'); if (!kd || (kd.rows.length < 1000 && !kd.all) || Date.now() - kd.at > 6 * 36e5) await candles(id, 'OneDay', 1000, 0);
@@ -1776,6 +1808,6 @@
   }
   // the part an asset page opens on (Markets' order-book ranking opens a coin on its Book)
   const wantPart = (p) => { if (typeof p === 'string' && p) avPartNow = p; };
-  window.SRLive = { _store: { keep, cache, stats2, jumpsOf }, _macro: { MACRO, macroWords }, wantPart,  close, preload, positionPL, liveIdOf: idOfAny, isCoin, marketOpen: (id) => marketOf(id).open, market: marketOf, marketAsk, dayChange, _mk: MK, marketLine, agoText, onMarket: (f) => marketSeen.add(f), onTick, onBack, streamState: () => ({ ok: STREAM.ok, state: STREAM.state, lastTick: STREAM.lastTick, subs: STREAM.subs.size }), tickNow: () => runTicks(false), streaming, candleStats: () => Object.assign({}, stats), views: () => [...views], open, back, isOpen: () => !!sheet() && !sheet().hidden, quotes, search, assetView, poll, candles, kept, want, openAsset, place, show, liveOf };
+  window.SRLive = { _per: { candleOf, periodBars }, _store: { keep, cache, stats2, jumpsOf }, _macro: { MACRO, macroWords }, wantPart,  close, preload, positionPL, liveIdOf: idOfAny, isCoin, marketOpen: (id) => marketOf(id).open, market: marketOf, marketAsk, dayChange, _mk: MK, marketLine, agoText, onMarket: (f) => marketSeen.add(f), onTick, onBack, streamState: () => ({ ok: STREAM.ok, state: STREAM.state, lastTick: STREAM.lastTick, subs: STREAM.subs.size }), tickNow: () => runTicks(false), streaming, candleStats: () => Object.assign({}, stats), views: () => [...views], open, back, isOpen: () => !!sheet() && !sheet().hidden, quotes, search, assetView, poll, candles, kept, want, openAsset, place, show, liveOf };
   init();
 })();

@@ -1081,7 +1081,7 @@
       if (full && (window.innerWidth >= 900 || (window.innerHeight <= 500 && window.innerWidth > window.innerHeight))) {   // a wide window, or a phone held sideways: every row saved goes to the chart
         if (rangeBar.parentNode !== tools) tools.append(rangeBar);
       } else if (compact) {   // build 183: the page's chart: the view and the dates beside the time frame, at the start of the tools' row
-        const at = tools.querySelector('.av-frbtn'); if (rangeBar.previousSibling !== at || rangeBar.parentNode !== tools) tools.insertBefore(rangeBar, at ? at.nextSibling : tools.firstChild);
+        const at = tools.querySelector(':scope > .av-frbtn'); if (rangeBar.previousSibling !== at || rangeBar.parentNode !== tools) tools.insertBefore(rangeBar, at ? at.nextSibling : tools.firstChild);
       } else if (rangeBar.parentNode !== root) dateForm.before(rangeBar);
       if (compact) { if (dateButton.parentNode !== tray) tray.insertBefore(dateButton, bInd); } else { openTray(false); if (dateButton.parentNode !== rangeBar) rangeBar.appendChild(dateButton); }   // build 204
       if (compact) { if (rangeStatus.parentNode !== ovl) ovl.prepend(rangeStatus); } else if (rangeStatus.parentNode !== rangeBar) rangeBar.prepend(rangeStatus);
@@ -1194,10 +1194,14 @@
       redraw(); queueRange();
     }
 
+    // the library applies a new view at its next drawing: until then the one asked for is the answer (build 209: a new candle in the same moment put the old view back)
+    let asked = null; const seenRange = () => asked || chart.timeScale().getVisibleLogicalRange();
+    const askRange = (r) => { asked = r; chart.timeScale().setVisibleLogicalRange(r); requestAnimationFrame(() => requestAnimationFrame(() => { if (asked === r) asked = null; })); };
     return {
+      span: askRange,
       setBars(newBars, f, fit) {
         if (dead) return;
-        const n0 = bars.length, vr0 = !fit && n0 ? chart.timeScale().getVisibleLogicalRange() : null, atEnd = !!(vr0 && vr0.to >= n0 - 1.5) && (!f || f.sec === frame.sec);
+        const n0 = bars.length, vr0 = !fit && n0 ? seenRange() : null, atEnd = !!(vr0 && vr0.to >= n0 - 1.5) && (!f || f.sec === frame.sec);
         if (f && f.sec !== frame.sec) { bench = []; comparison = null; toggleDates(false); }
         bars = newBars; frame = f || frame;
         candles.setData(candleData());
@@ -1206,15 +1210,15 @@
         vol.setData(bars.some((b) => b.volume > 0) ? bars.map((b) => ({ time: b.time, value: b.volume || 0, color: b.close >= b.open ? 'rgba(8,153,129,0.35)' : 'rgba(242,54,69,0.35)' })) : []);   // no volume at all (currencies, the account's value): no empty strip
         chart.applyOptions({ timeScale: { timeVisible: frame.sec < 86400 } });
         applyIndicators(); makeFuture();
-        if (fit && bars.length) chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, bars.length - (frame.show || 160)), to: bars.length + 5 });
-        else if (atEnd && bars.length !== n0) { const dn = bars.length - n0; chart.timeScale().setVisibleLogicalRange({ from: vr0.from + dn, to: vr0.to + dn }); }   // new candles came in while the last one was on screen: follow them
+        if (fit && bars.length) askRange({ from: Math.max(0, bars.length - (frame.show || 160)), to: bars.length + 5 });
+        else if (atEnd && bars.length !== n0) { const dn = bars.length - n0; askRange({ from: vr0.from + dn, to: vr0.to + dn }); }   // new candles came in while the last one was on screen: follow them
         queueRange();
       },
       update(bar, isNew) {
         if (dead || !bar) return;
-        const vr0 = isNew && bars.length ? chart.timeScale().getVisibleLogicalRange() : null, atEnd = !!(vr0 && vr0.to >= bars.length - 1.5);
+        const vr0 = isNew && bars.length ? seenRange() : null, atEnd = !!(vr0 && vr0.to >= bars.length - 1.5);
         if (isNew) bars.push(bar); else if (bars.length) Object.assign(bars[bars.length - 1], bar);
-        if (atEnd) chart.timeScale().setVisibleLogicalRange({ from: vr0.from + 1, to: vr0.to + 1 });   // a new candle: the view moves one step with it, as on TradingView
+        if (atEnd) askRange({ from: vr0.from + 1, to: vr0.to + 1 });   // a new candle: the view moves one step with it, as on TradingView
         if (isNew) makeFuture();   // a new candle: the empty slots start after it again
         candles.update({ time: bar.time, open: bar.open, high: bar.high, low: bar.low, close: bar.close });
         if (style === 'bars') styleS.bars.update({ time: bar.time, open: bar.open, high: bar.high, low: bar.low, close: bar.close }); else if (style === 'line' || style === 'area') styleS[style].update({ time: bar.time, value: bar.close });
@@ -1241,7 +1245,7 @@ slot, fit: () => { sizeMain(); }, note: (t) => { noteEl.textContent = t || ''; }
       setCape(f) { if (f === capeOf) return; capeOf = f; if (bars.length) applyIndicators(); },
       setBench(b) { if (b === bench) return; bench = Array.isArray(b) ? b : []; if (bars.length) applyIndicators(); },
       overlay: ovl, rangeExtra,
-      lead(e) { tools.insertBefore(e, bClose.nextSibling); sizeMain(); },   // build 183: the page's time frame button, first in the row
+      lead(e) { tray.prepend(e); sizeMain(); },   // build 183: the page's candle size button; build 209: first among the tools (the periods under the chart pick the size)
       setLiq(m) { if (m === liq) return; liq = m && (m.long || m.short) ? m : null; bLiq.hidden = !liq; redraw(); },
       compareSlot, compareButton: bCompare,
       setComparison(value) {
