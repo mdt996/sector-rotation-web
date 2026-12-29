@@ -34,7 +34,8 @@
     bellOn: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z" fill="currentColor"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>',
     plan: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="0.8" fill="currentColor"/>',
     planOn: '<circle cx="12" cy="12" r="8"/><path d="M8.2 12.3l2.6 2.6 5-5.4"/>',
-    sect: '<path d="M4 20V9l5-3v14M9 20V4l6 3v13M15 20v-9l5 2v7M3 20h18"/>' };
+    sect: '<path d="M4 20V9l5-3v14M9 20V4l6 3v13M15 20v-9l5 2v7M3 20h18"/>',
+    find: '<circle cx="11" cy="11" r="6.6"/><path d="M20 20l-4.2-4.2"/>' };
   const hicon = (k) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${HICON[k]}</svg>`;
   const iconBtn = (b, k, words) => { b.innerHTML = hicon(k); b.appendChild(el('span', 'sr-only', words)); b.setAttribute('aria-label', words); b.title = words; };
   const LIQ = { idx: null, at: 0, maps: new Map() };
@@ -537,10 +538,14 @@
     // at its end. The status says itself only when it is not "live" (a line under it); a live price is the green dot.
     const priceRow = top.insertBefore(el('div', 'av-price'), idt.nextSibling);
     top.appendChild(links);
+    // build 210 (Matteo, 29 Dec 2026: "Yes", to the search as an icon): on the search sheet this line takes the search box's place, beside
+    // Back: one row less above every chart, and the name and the price stay while the page scrolls. The box comes back on a tap (findOver)
+    const headRow = !opts.embed && page.closest('#search') ? page.closest('#search').querySelector('.search-head') : null;
+    if (headRow) { const fb = top.appendChild(el('button', 'av-sect av-find')); fb.type = 'button'; iconBtn(fb, 'find', 'Search'); fb.addEventListener('click', findOver); headRow.insertBefore(top, $('search-q')); }
     const bellNote = wrap.appendChild(el('div', 'av-bellnote')); bellNote.hidden = true; let bellTimer = 0;
     const last = priceRow.appendChild(el('span', 'av-last', '—'));
-    const chg = priceRow.appendChild(el('span', 'av-chg', ''));
-    const dot = priceRow.appendChild(el('span', 'av-dot')); dot.setAttribute('aria-hidden', 'true');
+    const now = priceRow.appendChild(el('span', 'av-now')), chg = now.appendChild(el('span', 'av-chg', ''));   // the change and the live dot stay together when they go under the price
+    const dot = now.appendChild(el('span', 'av-dot')); dot.setAttribute('aria-hidden', 'true');
     const meta = wrap.appendChild(el('div', 'av-meta'));
     const sub = meta.appendChild(el('div', 'av-sub', hasKeys() ? 'Connecting…' : 'Add your eToro keys in Settings for live prices.'));
     const badge = meta.appendChild(el('span', 'av-zone', ''));
@@ -1460,7 +1465,7 @@
       if (o.bars && !o.per) { goBars = { w: o.bars[0], r: o.bars[1], till: Date.now() + 15e3 }; box.addEventListener('pointerdown', () => { goBars = null; }, { once: true, capture: true }); toBarsAsked(); }
       if (o.full && !(ch.isFull && ch.isFull())) { const b = box.querySelector('.ch-btn[data-k="full"]'); if (b) setTimeout(() => { if (!dead) b.click(); }, 600); }
     }
-    const api = { id: inst.id, sym: inst.symbol, name: inst.name || '', state, set, timing: () => lastLoad, back: () => { if (ch.back()) return true; if (comparePanel.hidden) return false; setCompareOpen(false); return true; }, destroy() { dead = true; if (capeOff) { capeOff(); want(who + '-cape', []); } if (obk) obk.destroy(); if (pageRO) pageRO.disconnect(); clearTimeout(compareTimer); ticks.delete(tick); want(who, []); want(compareWho, []); if (studyLive) want('fairref-' + inst.id, []); views.delete(api); ch.destroy(); } };
+    const api = { id: inst.id, sym: inst.symbol, name: inst.name || '', state, set, timing: () => lastLoad, back: () => { if (ch.back()) return true; if (comparePanel.hidden) return false; setCompareOpen(false); return true; }, destroy() { dead = true; top.remove(); if (capeOff) { capeOff(); want(who + '-cape', []); } if (obk) obk.destroy(); if (pageRO) pageRO.disconnect(); clearTimeout(compareTimer); ticks.delete(tick); want(who, []); want(compareWho, []); if (studyLive) want('fairref-' + inst.id, []); views.delete(api); ch.destroy(); } };
     views.add(api);
     return api;
   }
@@ -1518,16 +1523,18 @@
     showResults(); const q = $('search-q'); q.focus(); if (!q.value) listDefault();
   }
   function close() { closeDetail(); want('search', []); sheet().hidden = true; document.body.classList.remove('sheet-open'); }
-  function showResults() { $('search-detail').hidden = true; $('search-results').hidden = false; }
+  const headSync = () => sheet().classList.toggle('on-asset', !!view && !$('search-detail').hidden);   // build 210: the asset's name and price in the head, or the search box
+  function showResults() { $('search-detail').hidden = true; $('search-results').hidden = false; headSync(); }
   function closeDetail() { peek = false; if (view) { view.destroy(); view = null; } showResults(); want('search', results.map((r) => r.id)); }
-  // typing while an asset is open: the suggestions are shown over it; the asset's page is kept, and Back or an empty search box returns to it
-  let peek = false;
-  function peekOn() { if (!view || $('search-detail').hidden) return; $('search-detail').hidden = true; $('search-results').hidden = false; peek = true; }
-  function peekOff() { if (!peek) return false; peek = false; $('search-results').hidden = true; $('search-detail').hidden = false; want('search', []); return true; }
+  // searching while an asset is open: the search is shown over it; the asset's page is kept, where it was scrolled to, and Back returns to it
+  let peek = false, peekAt = 0; const body = () => sheet().querySelector('.search-body');
+  function peekOn() { if (!view || $('search-detail').hidden) return; peekAt = body().scrollTop; $('search-detail').hidden = true; $('search-results').hidden = false; peek = true; headSync(); body().scrollTop = 0; }
+  function peekOff() { if (!peek) return false; peek = false; $('search-results').hidden = true; $('search-detail').hidden = false; headSync(); body().scrollTop = peekAt; want('search', []); return true; }
+  function findOver() { peekOn(); if (!peek) return; const q = $('search-q'); q.value = ''; onType(); q.focus(); }   // the icon beside the star: an empty box, what he opened last and his holdings under it
   let direct = false; // an asset opened from Today, Portfolio or Markets: Back closes the sheet
-  function back() { if (peekOff()) { $('search-q').value = ''; return true; } for (const v of views) if (v.back()) return true; for (const f of backs) { try { if (f()) return true; } catch (e) { /* the next one */ } } if (sheet().hidden) return false; if (!$('search-detail').hidden) { if (direct) { direct = false; close(); } else closeDetail(); } else close(); return true; }
+  function back() { if (peekOff()) { $('search-q').value = ''; $('search-q').blur(); return true; } for (const v of views) if (v.back()) return true; for (const f of backs) { try { if (f()) return true; } catch (e) { /* the next one */ } } if (sheet().hidden) return false; if (!$('search-detail').hidden) { if (direct) { direct = false; close(); } else { closeDetail(); if (!$('search-q').value.trim()) listDefault(); } } else close(); return true; }
   let partHis = null;   // build 206: the part he had chosen, kept while Jarvis shows another; the next asset he opens himself has his again
-  function openAsset(inst, look) { if (look !== 'look' && partHis != null) { avPartNow = partHis; partHis = null; } if (window.SRUse) { window.SRUse.hit('Asset page', 'screen', 'Asset page'); setTimeout(window.SRUse.scan, 5000); } direct = true; sheet().hidden = false; document.body.classList.add('sheet-open'); openDetail(inst); try { sheet().scrollTop = 0; $('search-detail').scrollTop = 0; } catch (e) { /* not scrollable */ } }   // the page opens at its top: the name, the price and the chart
+  function openAsset(inst, look) { if (look !== 'look' && partHis != null) { avPartNow = partHis; partHis = null; } if (window.SRUse) { window.SRUse.hit('Asset page', 'screen', 'Asset page'); setTimeout(window.SRUse.scan, 5000); } direct = true; sheet().hidden = false; document.body.classList.add('sheet-open'); openDetail(inst); }   // the page opens at its top: the name, the price and the chart
   // build 205: what the search sheet shows (an asset's page, or the search itself), and an asset opened as it was
   function place() { if (!sheet() || sheet().hidden) return null; const D = $('search-detail'); return view && !D.hidden ? Object.assign(view.state(), { inst: shownInst, sy: Math.round(sheet().scrollTop), dy: Math.round(D.scrollTop), direct }) : { inst: null }; }
   function show(o) { if (o.look && partHis == null) partHis = avPartNow; openAsset(o.inst, o.look ? 'look' : ''); direct = o.direct !== false; view.set(o); }
@@ -1539,7 +1546,8 @@
     lsSet('sr.recent', recent.slice(0, 12));
     $('search-results').hidden = true; const d = $('search-detail'); d.hidden = false;
     if (view) view.destroy();
-    view = assetView(d, r);
+    view = assetView(d, r); headSync(); $('search-q').blur();
+    try { sheet().scrollTop = 0; d.scrollTop = 0; body().scrollTop = 0; } catch (e) { /* not scrollable */ }
     want('search', []);
   }
   function row(r) {
@@ -1604,7 +1612,7 @@
   function onType() {
     clearTimeout(qTimer);
     const q = $('search-q').value.trim(), box = $('search-results');
-    if (!q) { ++seq; box.classList.remove('is-loading'); if (peekOff()) return; listDefault(); return; }
+    if (!q) { ++seq; box.classList.remove('is-loading'); listDefault(); return; }
     peekOn();
     const my = ++seq, key = q.toUpperCase(), kept = found.get(key);
     box.classList.remove('is-loading');
@@ -1767,7 +1775,7 @@
     const btn = $('btn-search');
     if (btn) btn.addEventListener('click', open);
     const q = $('search-q');
-    if (q) { q.addEventListener('input', onType); q.addEventListener('focus', () => { if (q.value.trim() && view && !$('search-detail').hidden) onType(); }); }   // back in the box with a word already typed: its suggestions again
+    if (q) { q.addEventListener('input', onType); }
     const bk = $('search-back');
     if (bk) bk.addEventListener('click', back);
     watchHoldings();

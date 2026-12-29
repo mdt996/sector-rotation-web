@@ -2049,6 +2049,7 @@ button.bk-tr { cursor: pointer; }
 .av-top .av-price { margin: 0 auto 0 4px; flex: 0 0 auto; gap: 6px; flex-wrap: nowrap; align-items: baseline; }
 .av-top .av-last { font-size: 20px; font-weight: 800; letter-spacing: -.02em; }
 .av-top .av-chg { font-size: 12px; font-weight: 650; white-space: nowrap; }
+.av-now { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
 .av-dot { flex: none; align-self: center; width: 7px; height: 7px; border-radius: 50%; background: var(--color-fg-muted); opacity: .55; }
 .av-dot.is-live { background: var(--av-up, #089981); opacity: 1; animation: av-pulse 2s infinite; }
 .av-dot.is-stale { background: var(--color-warn); opacity: 1; }
@@ -2299,3 +2300,14 @@ summary.bt-gh .bt-n::after, .bt-more > summary::after { content: ''; flex: none;
 /* ---- build 209: the line's periods under the candles too; the candle size among the tools ---- */
 .av-pr { margin: 6px 0 2px; } .av-pr[hidden] { display: none; } .av-page:has(.ch.is-full) .av-pr { visibility: hidden; }
 .ch.is-compact .ch-tray > .ch-btn.av-frbtn { display: grid; gap: 5px; font-size: 16px; font-weight: 700; } .ch.is-compact .ch-tray > .av-frbtn small { order: 2; font-size: 12.5px; font-weight: 600; color: var(--color-fg); }
+/* ---- build 210 (Matteo, 29 Dec 2026: "Yes"): on an asset's page the search is an icon beside the star: the name, the price and the icons stand
+   beside Back, in the search box's place; they stay while the page scrolls ---- */
+.search-head .av-top { display: none; } .sheet.on-asset .search-head > input { display: none; }
+.sheet.on-asset .search-head { gap: 0; padding: 4px 8px 4px 4px; }
+.sheet.on-asset .search-head > .app-icon { flex: none; width: 36px; height: 44px; }
+.sheet.on-asset .search-head .av-top { flex: 1; min-width: 0; display: flex; flex-wrap: nowrap; min-height: 44px; }
+.search-head .av-top .av-id { flex: 0 1 auto; min-width: 0; } .search-head .av-top .av-id.has-logo { min-width: 78px; } .search-head .av-top .av-sym { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.search-head .av-top .av-price { flex: 0 1000 auto; min-width: min-content; flex-wrap: wrap; row-gap: 0; }   /* no room for the day's change beside the price: it goes under it */
+.search-head .av-top .av-find { color: var(--color-fg); margin-right: -6px; } .search-head .av-top .av-find svg { width: 21px; height: 21px; }
+@media (max-width: 380px) { .sheet.on-asset .search-head .av-top { gap: 3px; } .search-head .av-top .av-id.has-logo { display: block; min-width: 46px; } .search-head .av-top .av-id .sr-logo { display: none; } }   /* the narrowest phones: the letters before the logo */
+@media (max-width: 400px) { .search-head .av-top .av-last { font-size: 18px; } .search-head .av-top :is(.sc-star, .av-bell, .av-sect, .av-plan) { margin-inline: -5px; } }
