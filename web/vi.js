@@ -45,7 +45,9 @@
     for (const e of E.videos) if (!used.has(e.id)) { const d = String(e.at || '').slice(0, 10) || E.date; (d < E.date ? old : day).push({ ...e, day: d, told: true, state: e.watched || 'notes' }); }
     // the newest summary also shows everything published that nobody has watched yet: Gareth's own channel first, then the newest
     const todo = newest ? old.filter((v) => !v.told && (v.state === 'wait' || v.state === 'part') && (!N || v.day >= N.since)).sort((a, b) => !!b.own - !!a.own || (a.at < b.at ? 1 : -1)) : [];
-    day.sort((a, b) => (a.state === 'live') - (b.state === 'live'));   // what is still to come stands last
+    // the summary's own order (build 214: Gareth's newest first, an advert never above it), then what came after it was written, and what is still to come last; a video of a later day stands above them all
+    const place = new Map(E.videos.map((v, i) => [v.id, i])), at = (v) => (v.state === 'live' ? 2e3 : v.day > E.date ? -1 : place.has(v.id) ? place.get(v.id) : 1e3);
+    day.sort((a, b) => at(a) - at(b));
     return { day, old: old.filter((v) => !todo.includes(v) && (v.told || v.state === 'full' || !N)), todo, full: day.filter((v) => v.state === 'full').length, n: day.filter((v) => v.state !== 'live').length };
   }
   // the day he last spoke of it (Matteo, 29 Dec 2026: "give more weight to gareth's latest videos, using the previous ones also to create the context"): set by
