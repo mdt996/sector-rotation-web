@@ -113,8 +113,8 @@
     if (z) L.push(`Shiller P/E of the S&P 500: ${z.v.toFixed(1)}.`); const bad = W.R.filter((r) => r.ok === false); if (bad.length) L.push('App problems: ' + bad.map((r) => `${r.name}: ${r.say}`).join(' '));
     for (const e of window.SRWatch.errors().slice(-3)) L.push(`Error: ${e.msg} (${e.src})`); L.push('', 'Analysis, not investment advice. Say what is uncertain.'); return L.join('\n');
   }
-  async function copy(t) { try { await navigator.clipboard.writeText(t); return true; } catch (e) { /* the older way */ } const a = el('textarea'); a.value = t; a.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(a); a.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; } a.remove(); return ok; }
-  function openClaude() { const u = 'https://claude.ai/new'; if (window.Native && window.Native.openExternal) window.Native.openExternal(u); else window.open(u, '_blank', 'noopener'); }
+  const copy = (t) => window.SRLeave.copy(t);
+  function openClaude() { window.SRLeave.open('https://claude.ai/new', 'page'); }
 
   // ---- the screen ----
   const talk = [];   // this session's questions and answers

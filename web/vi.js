@@ -137,7 +137,7 @@
   // build 206: the longer explanation of an idea or a market, one tap deeper: his view first, then what speaks against it and what he did not say
   const DEEP = [['sees', 'What he sees'], ['means', 'What it means'], ['doubt', 'A doubt'], ['missing', 'What he did not say']];
   function deeper(box, x) { const L = x.deep ? DEEP.filter(([k]) => x.deep[k]) : []; if (!L.length) return; const d = box.appendChild(el('details', 'vi-deep')); d.appendChild(el('summary', '', 'Go deeper')); for (const [k, t] of L) { const s = d.appendChild(el('section')); s.appendChild(el('h4', '', t)); s.appendChild(el('p', '', x.deep[k])); } }
-  const link = (u) => { if (window.Native && window.Native.openExternal) window.Native.openExternal(u); else window.open(u, '_blank', 'noopener'); };
+  const link = (u) => window.SRLeave.open(u, 'video');
   const moment = (x) => `https://www.youtube.com/watch?v=${encodeURIComponent(x.src)}&t=${Math.floor(x.t || 0)}s`, clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
   function links(box, x) {
     const w = box.appendChild(el('div', 'vi-ls')); if (x.id && window.SRLive) { const b = w.appendChild(el('button', '', 'Open its chart')); b.type = 'button'; b.addEventListener('click', () => { window.SRPlan.close(); SRLive.openAsset({ id: +x.id, symbol: x.sym, name: x.name, exchange: '' }); }); }
