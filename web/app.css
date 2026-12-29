@@ -2316,3 +2316,8 @@ summary.bt-gh .bt-n::after, .bt-more > summary::after { content: ''; flex: none;
 .vi-seen[hidden] { display: none; } .vi-seen span { flex: 1; min-width: 0; } .vi-seen b { font-size: 17px; font-weight: 400; } .vi-sn .vi-dot, .vi-seen .vi-dot { flex: none; }
 .vi-h { margin: 18px 0 2px; font-size: 13px; font-weight: 650; color: var(--color-fg-muted); } .vi-mem { display: inline-block; margin-inline-end: 8px; padding: 0 6px; border: 1px solid var(--color-border-line); border-radius: 6px; font-size: 11.5px; line-height: 17px; color: var(--color-fg); }
 .vi-m small { font-size: 11px; color: var(--color-fg-muted); } .vi-last { font-size: 12px; opacity: .85; } .vi-be small { color: var(--color-fg-muted); font-size: 12.5px; white-space: nowrap; }
+/* ---- build 212: everything his channels published, and what nobody has watched yet ---- */
+.vi-sn small, .vi-seen small { display: block; font-size: inherit; } .vi-sn, .vi-seen { align-items: flex-start; } .vi-sn .vi-dot { margin-top: 6px; } .vi-seen .vi-dot { margin-top: 7px; } .vi-seen { padding-block: 4px; }
+.vi-todo { margin: 4px 0 0; } .vi-todo > summary { display: flex; align-items: center; min-height: 48px; font-size: 14px; font-weight: 600; cursor: pointer; list-style: none; } .vi-todo > summary::-webkit-details-marker { display: none; }
+.vi-todo > summary::after { content: '⌄'; margin-inline-start: auto; color: var(--color-fg-muted); } .vi-todo[open] > summary::after { transform: rotate(180deg); }
+.vi-dot.is-off { background: var(--color-fg-muted); }
