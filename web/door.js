@@ -88,7 +88,7 @@
   }
   // one at a time, in the order they came
   let chain = Promise.resolve(); const push = (c, reply) => { chain = chain.then(() => run(c)).then((a) => { if (a && reply) return reply(a); return null; }).catch(() => null); return chain; };
-  window.appShow = (c) => { push(c, (a) => { if (N() && N().shown) N().shown(JSON.stringify(a)); }); };
+  window.appShow = (c) => { push(c, (a) => { if (N() && N().shown) N().shown(JSON.stringify(a)); else if (key() && window.SRSync && window.SRSync.putFile) window.SRSync.putFile(`show/${kind()}-shown.json`, a, 'Shown on the ' + kind() + ' [skip ci]').catch(() => null); }); };   // the phone (1.0.78) has no such place: its answer goes where the file's answers go
 
   // ---- the file, on the phone and the Mac: asked with "only if it changed since": an unchanged file costs nothing of GitHub's allowance ----
   const API = 'https://api.github.com/repos/mdt996/sector-rotation-sync/contents/show/', key = () => String(SRApp.config().syncToken || '').replace(/\s+/g, ''); let since = '', asked = 0, busy = false, off = 0;
