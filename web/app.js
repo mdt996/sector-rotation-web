@@ -24,10 +24,14 @@
     const partial = !!(st.error && !st.loading && st.error.kind === 'partial');
     s.classList.toggle('is-warn', partial); s.onclick = partial ? () => { showPartial = !showPartial; status(); } : null; s.setAttribute('role', partial ? 'button' : 'status'); s.tabIndex = partial ? 0 : -1;
     // the date and the count only: the source name would push the note out of a phone's header
-    if (partial) { s.textContent = `${asof ? 'Closes to ' + fmtDay(asof) : 'Last data'} · ${st.error.n || parseInt(st.error.message, 10) || 1} not updated`; s.setAttribute('aria-expanded', String(showPartial)); s.title = 'Tap to see which. ' + (s.title || ''); }
+    // build 220 (30 Dec 2026, the session on the Mac took the date for the two that had not updated): the date is the S&P 500's last daily close, and one or
+    // two that did not update are named; three or more, or no room for the names, are counted and named on a tap
+    if (partial) { const E = st.error, L = E.names || [], n = E.n || L.length || parseInt(E.message, 10) || 1, day = asof ? fmtDay(asof) : '', short = asof ? new Date(asof + 'T00:00:00Z').toLocaleDateString([], { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '', who = L.length && L.length < 3 ? `${L.join(', ')} not updated` : '';
+      const T = [...(who ? [`Closes to ${day} · ${who}`, `Closes to ${short} · ${who}`, `${short} · ${who}`].filter(() => asof) : []), `${asof ? 'Closes to ' + day : 'Last data'} · ${n} not updated`]; for (const t of T) { s.textContent = t; if (s.scrollWidth <= s.clientWidth + 1) break; }
+      s.setAttribute('aria-expanded', String(showPartial)); s.title = 'Tap to see which. ' + (s.title || ''); }
     if (st.error && !st.loading && (!partial || showPartial)) {
       b.hidden = false;
-      $('app-banner-text').textContent = st.error.message;
+      $('app-banner-text').textContent = st.error.message + (partial && asof ? ` The date is the S&P 500’s last close: ${fmtDay(asof)}.` : '');
       $('app-banner-action').hidden = !(st.error.kind === 'keys' || st.error.kind === 'network');
       b.classList.toggle('is-info', st.error.kind === 'partial');
     } else b.hidden = true;
