@@ -1,2 +1,2 @@
 // What changed in this build of the screens (shown once after an update).
-window.SR_NOTES = {"build": 226, "text": "Gareth\u2019s page says it in half the words; everything else is behind \u201cMore\u201d."};
+window.SR_NOTES = {"build": 227, "text": "False steps in old prices are gone: every share was checked against its splits, and scores built on them are right again."};

@@ -103,7 +103,7 @@
   // downloaded about 2 MB.
   const LONG = new Set(['SMH', 'SPY', 'EURUSD']);
   // build 225: a split that eToro worked in twice or not at all (splits.js)
-  const mendDays = (iid, rows) => { if (!window.SRSplits || !rows.length || !SRSplits.of(iid).length) return rows; const m = SRSplits.mend(rows.map((r) => ({ ...r, t: Date.parse(r.date + 'T00:00:00Z') })), SRSplits.of(iid), 86400); return m.n ? m.rows.map(({ t, ...r }) => r) : rows; };
+  const mendDays = (iid, rows) => { if (!window.SRSplits || !rows.length || !SRSplits.of(iid).length) return rows; const m = SRSplits.mend(rows.map((r) => ({ ...r, t: Date.parse(r.date + 'T00:00:00Z') })), SRSplits.of(iid), 86400); return m.n || m.cut ? m.rows.map(({ t, ...r }) => r) : rows; };
   async function fetchEtoro(sym, iid, cfg, kept, full) {
     const n = LONG.has(sym) ? 1000 : 400, last = kept && kept.length ? kept[kept.length - 1] : null;
     const age = last ? (Date.now() - Date.parse(last.date + 'T00:00:00Z')) / 864e5 : Infinity;

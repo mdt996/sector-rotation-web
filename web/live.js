@@ -292,7 +292,7 @@
     // v 2: kept since build 133 (one kept before may hold a hole, see candles(): it is read again)
     if (!hit) { const k = await DB.get(key); if (k && k.v === 2 && k.rows && k.rows.length) { hit = { at: k.at, fullAt: k.fullAt || 0, all: !!k.all, ok: Array.isArray(k.ok) ? k.ok : [], rows: unpack(k.rows) }; cache.set(key, hit); } }
     // build 225: what the phone kept from before is repaired too, once for each list of splits (splits.js), and kept so
-    if (hit && window.SRSplits && hit.sv !== SRSplits.rev) { hit.sv = SRSplits.rev; const m = SRSplits.mend(hit.rows, SRSplits.of(id), SEC[interval]); if (m.n) { hit.rows = m.rows; stats2.mended += m.n; keep(key, hit); } }
+    if (hit && window.SRSplits && hit.sv !== SRSplits.rev) { hit.sv = SRSplits.rev; const m = SRSplits.mend(hit.rows, SRSplits.of(id), SEC[interval]); if (m.n || m.cut) { hit.rows = m.rows; stats2.mended += m.n; keep(key, hit); } }
     return hit || null;
   }
   const keep = (key, e) => { cache.set(key, e); DB.set(key, { v: 2, at: e.at, fullAt: e.fullAt, all: e.all, ok: e.ok || [], rows: pack(e.rows) }); };
@@ -340,7 +340,7 @@
   // a week eToro leaves out is made from its own days (build 225: the one after XLB's split was missing too); no extra read unless a split is beside it
   async function candles(id, interval, count, prio) {
     const rows = await candles0(id, interval, count, prio); if (interval !== 'OneWeek' || !window.SRSplits || rows.length < 2) return rows;
-    const from = Date.now() - 1000 * 864e5, sp = SRSplits.of(id).map((x) => Date.parse(x[0])).filter((t) => t > from), by = (t) => sp.some((s) => s > t - 8 * 864e5 && s < t + 15 * 864e5), odd = rows.filter((r) => r.t > from && by(r.t)).map((r) => r.t);
+    const from = Date.now() - 1000 * 864e5, sp = SRSplits.of(id).filter((x) => x[1] > 0).map((x) => Date.parse(x[0])).filter((t) => t > from), by = (t) => sp.some((s) => s > t - 8 * 864e5 && s < t + 15 * 864e5), odd = rows.filter((r) => r.t > from && by(r.t)).map((r) => r.t);
     if (!odd.length && !rows.some((r, i) => i && r.t > from && r.t - rows[i - 1].t > 8.5 * 864e5)) return rows;
     try { let k = await kept(id, 'OneDay'); if (!k) { await fromPack(id); k = await kept(id, 'OneDay'); } const days = k ? k.rows : odd.length ? await candles0(id, 'OneDay', 1000, prio) : null; if (!days) return rows; const w = SRSplits.weeksFrom(rows, days, odd); stats2.weeks += w.n; return w.n || odd.length ? w.rows : rows; } catch (e) { return rows; }
   }
