@@ -4,7 +4,7 @@
 // eToro's, live. Private: read with Matteo's own GitHub key only, never published, never served by the Worker. Their opinions, never advice of the app's.
 (function () {
   'use strict';
-  const KEY = 'sr.vi', KEYL = 'sr.viList', EVERY = 30 * 6e4, el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const KEY = 'sr.vi', KEYL = 'sr.viList', EVERY = 3 * 6e4, el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   let D = null, at = 0, busy = null, seg = 'ideas'; const days = new Map(), KEYW = 'sr.viWho', ALL = '*'; let who = 'Gareth'; try { who = localStorage.getItem(KEYW) || 'Gareth'; } catch (e) { /* Gareth */ }   // whose words are shown (NEW KEY, build 225): Gareth's first, `*` = everyone's
   try { const c = JSON.parse(localStorage.getItem(KEY)); if (good(c)) D = c; } catch (e) { D = null; }
   // build 211 (Matteo, 29 Dec 2026: "make sure you watch all videos"): every video of the last two weeks, watched in full or not yet, the members' ones too
@@ -15,12 +15,17 @@
   try { const c = JSON.parse(localStorage.getItem(KEYL)); if (goodList(c)) { V = c.videos; N = tally(c); } } catch (e) { V = []; }
   function takeList(j) { if (!goodList(j) || JSON.stringify([j.videos, tally(j)]) === JSON.stringify([V, N])) return false; V = j.videos; N = tally(j); try { localStorage.setItem(KEYL, JSON.stringify({ videos: V, ...(N || {}) })); } catch (e) { /* this session only */ } return true; }
   const mayRead = () => { const S = window.SRSync; return !!(S && S.getFile && !(S.canWrite && !S.canWrite())); };
-  function loadList() { if (!mayRead() || Date.now() - vAt < 2 * 6e4) return Promise.resolve(false); vAt = Date.now(); return window.SRSync.getFile('vi/list.json').then(takeList, () => { vAt = 0; return false; }); }
+  // build 228 (Matteo, 30 Dec 2026, 22:00: "You should read the posts of verified investing faster"): the app looked for a new summary every half hour only. Now every three minutes while it is on screen: it asks for the
+  // small list, which says when the summary was last written (`edition`), and for the summary itself only when that changed
+  let ED = ''; function loadList(now) { if (!mayRead() || (!now && Date.now() - vAt < 2 * 6e4)) return Promise.resolve(false); vAt = Date.now(); return window.SRSync.getFile('vi/list.json').then((j) => { ED = (j && j.edition) || ''; return takeList(j); }, () => { vAt = 0; ED = ''; return false; }); }
   function good(d) { return !!(d && /^\d{4}-\d\d-\d\d$/.test(d.date) && Array.isArray(d.ideas) && Array.isArray(d.market) && Array.isArray(d.videos)); }
   const redraw = () => { if (window.SRApp && SRApp.renderDraw) SRApp.renderDraw('today'); };
+  // the page is open while something new comes: it says so and waits for a tap, nothing moves under his eyes
+  function fresher(was) { if (!was || !body || !body.isConnected || shown !== was) return; const s = body.parentElement, o = s && s.querySelector('.vi-new'); if (o) o.remove(); const had = new Set(was.ideas.concat(was.market).map((x) => fn(x.who) + (x.sym || x.name) + (x.said || ''))), n = D.ideas.concat(D.market).filter((x) => !had.has(fn(x.who) + (x.sym || x.name) + (x.said || ''))).length, b = el('button', 'vi-new', n ? `${n} new: show` : 'Updated: show'); b.type = 'button'; b.addEventListener('click', () => open(null, seg)); s.insertBefore(b, s.querySelector('.vi-seg')); }
   function load(force) {
     const S = window.SRSync; if (busy || !S || !S.getFile || (S.canWrite && !S.canWrite()) || (!force && Date.now() - at < EVERY)) return busy || Promise.resolve(D);
-    at = Date.now(); const li = loadList(); busy = S.getFile('vi/latest.json').then(async (j) => { if (await li) redraw(); busy = null; if (good(j) && JSON.stringify(j) !== JSON.stringify(D)) { D = j; try { localStorage.setItem(KEY, JSON.stringify(j)); } catch (e) { /* this session only */ } redraw(); } return D; }, () => { busy = null; at = 0; return D; }); return busy;
+    at = Date.now(); busy = loadList(true).then((n) => { if (n) redraw(); if (!force && D && ED && D.made === ED) return null; return S.getFile('vi/latest.json'); }).then((j) => {
+      busy = null; if (good(j) && JSON.stringify(j) !== JSON.stringify(D)) { const was = D; D = j; try { localStorage.setItem(KEY, JSON.stringify(j)); } catch (e) { /* this session only */ } redraw(); fresher(was); } return D; }, () => { busy = null; at = 0; return D; }); return busy;
   }
   const price = (id) => { const q = id && window.SRLive && SRLive.quotes ? SRLive.quotes.get(+id) : null; if (q && q.price > 0) return q.price; const r = id && window.SRScreen && window.SRScreen.all ? window.SRScreen.all().find((x) => +x.id === +id) : null; return r && r.px > 0 ? r.px : null; };
   const num = (v) => (v == null ? '' : v >= 1000 ? Math.round(v).toLocaleString('en-US') : String(+(+v).toPrecision(5))), day = (s, o) => new Date(s + 'T12:00:00Z').toLocaleDateString('en-GB', o || { day: 'numeric', month: 'short' });
@@ -282,6 +287,7 @@
       for (const t of TD) if (t.contains(r)) t.open = true; const g = r.closest('.vi-day'); if (g) g.open = true; r.open = true; setTimeout(() => r.scrollIntoView({ block: 'center' }), 60); return true; };
     if (look()) return true; const was = who; if (whoIn(shown) === ALL) return false; who = ALL; pick(T); if (look()) return true; who = was; pick(T); return false;   // not among his words: among everyone's
   }
+  if (window.addEventListener && typeof document !== 'undefined') { const look = () => { if (!document.hidden) load(); }; const iv = setInterval(look, EVERY); if (iv && iv.unref) iv.unref(); if (document.addEventListener) document.addEventListener('visibilitychange', look); }
   const opened = () => { const r = body && body.isConnected ? body.querySelector('.vi-r[open]') : null; return r ? r.dataset.k : undefined; };
   window.SRVi = { point, load, line, card, open, stand, does, state: () => ({ date: shown ? shown.date : null, seg, who, open: opened() }), data: () => D, first: fn, _set: (d, l) => { D = good(d) ? d : null; at = vAt = Date.now(); V = goodList(l) ? l.videos : []; N = tally(l); }, rows, since, fresh, said, tell, age, against, byDay, dayName, brief, lead, shortSeen, views, sources, names, heardToday, postLine, other, told, postsOf, seen: () => (D ? seenLine(D) : null) };
 })();
