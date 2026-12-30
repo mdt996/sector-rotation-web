@@ -1,0 +1,2 @@
+// The splits of the assets whose candles eToro holds with a split counted twice or not at all, checked on 30 Dec 2026 (splits.js; sync repository, tools/splitcheck). [day, new shares for one old]
+window.SR_SPLITS = { made: '2026-12-30', by: { 4438: [['2025-12-05', 2]], 3008: [['2025-12-05', 2]], 3021: [['2025-12-05', 2]], 3013: [['2025-12-05', 2]], 3024: [['2025-12-05', 2]], 1137: [['2021-07-20', 4], ['2024-06-10', 10]], 1127: [['2015-07-15', 7], ['2025-11-17', 10]], 10879: [['2024-03-07', 5]], 5506: [['2026-07-02', 4]], 8804: [['2026-11-20', 8]] } };

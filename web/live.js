@@ -291,6 +291,8 @@
     const key = id + '/' + interval; let hit = cache.get(key);
     // v 2: kept since build 133 (one kept before may hold a hole, see candles(): it is read again)
     if (!hit) { const k = await DB.get(key); if (k && k.v === 2 && k.rows && k.rows.length) { hit = { at: k.at, fullAt: k.fullAt || 0, all: !!k.all, ok: Array.isArray(k.ok) ? k.ok : [], rows: unpack(k.rows) }; cache.set(key, hit); } }
+    // build 225: what the phone kept from before is repaired too, once for each list of splits (splits.js), and kept so
+    if (hit && window.SRSplits && hit.sv !== SRSplits.rev) { hit.sv = SRSplits.rev; const m = SRSplits.mend(hit.rows, SRSplits.of(id), SEC[interval]); if (m.n) { hit.rows = m.rows; stats2.mended += m.n; keep(key, hit); } }
     return hit || null;
   }
   const keep = (key, e) => { cache.set(key, e); DB.set(key, { v: 2, at: e.at, fullAt: e.fullAt, all: e.all, ok: e.ok || [], rows: pack(e.rows) }); };
@@ -302,11 +304,12 @@
   const jumpsOf = (rows, ok) => { const J = []; for (let i = 1; i < rows.length; i++) { const pc = rows[i - 1].close, o = rows[i].open, c = rows[i].close; if (pc > 0 && o > 0 && c > 0 && ((o / pc < 0.55 && c / pc < 0.6) || (o / pc > 1.8 && c / pc > 1.7)) && !(ok || []).includes(rows[i].t)) J.push(rows[i].t); } return J; };
   // the candles two histories share agree (the newest kept one may still have been forming, so it is not compared)
   const agree = (kept, got) => { const by = new Map(got.map((r) => [r.t, r.close])); let n = 0, bad = 0; for (let i = 0; i < kept.length - 1; i++) { const v = by.get(kept[i].t); if (v > 0 && kept[i].close > 0) { n++; if (Math.abs(kept[i].close / v - 1) > 0.03) bad++; } } return bad <= Math.max(0, Math.floor(n * 0.02)); };
-  const stats2 = { split: 0, real: 0 };   // for the tests: histories replaced after a split, jumps found to be real moves
+  const stats2 = { split: 0, real: 0, mended: 0, weeks: 0 };   // for the tests: histories replaced after a split, jumps found to be real moves
   async function fetchRows(id, interval, count, prio) {
     const j = await getJSON(`/api/v1/market-data/instruments/${id}/history/candles/desc/${interval}/${count}`, prio);
     const list = (j.candles && j.candles[0] && j.candles[0].candles) || [];
-    return list.map((c) => ({ t: Date.parse(c.fromDate), date: String(c.fromDate).slice(0, 10), open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume || 0 })).filter((r) => r.close > 0).sort((a, b) => a.t - b.t);
+    const rows = list.map((c) => ({ t: Date.parse(c.fromDate), date: String(c.fromDate).slice(0, 10), open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume || 0 })).filter((r) => r.close > 0).sort((a, b) => a.t - b.t);
+    if (!window.SRSplits) return rows; const m = SRSplits.mend(rows, SRSplits.of(id), SEC[interval]); stats2.mended += m.n; return m.rows;   // build 225: a split eToro worked in twice, or not at all
   }
   const stats = { full: 0, delta: 0, fromDevice: 0, pack: 0 };   // how the candles were obtained this session
   // Packs: the scan job publishes the daily candles of every scanned asset as one small file in your private repository.
@@ -334,10 +337,17 @@
     if (real.length === J.length && agree(hit.rows, got)) { hit.ok = (hit.ok || []).concat(real).slice(-50); keep(key, hit); stats2.real++; return hit; }
     const e = { at: Date.now(), fullAt: Date.now(), all: got.length < ask, ok: [], rows: got }; keep(key, e); stats2.split++; return e;
   }
+  // a week eToro leaves out is made from its own days (build 225: the one after XLB's split was missing too); no extra read unless a split is beside it
   async function candles(id, interval, count, prio) {
+    const rows = await candles0(id, interval, count, prio); if (interval !== 'OneWeek' || !window.SRSplits || rows.length < 2) return rows;
+    const from = Date.now() - 1000 * 864e5, sp = SRSplits.of(id).map((x) => Date.parse(x[0])).filter((t) => t > from), by = (t) => sp.some((s) => s > t - 8 * 864e5 && s < t + 15 * 864e5), odd = rows.filter((r) => r.t > from && by(r.t)).map((r) => r.t);
+    if (!odd.length && !rows.some((r, i) => i && r.t > from && r.t - rows[i - 1].t > 8.5 * 864e5)) return rows;
+    try { let k = await kept(id, 'OneDay'); if (!k) { await fromPack(id); k = await kept(id, 'OneDay'); } const days = k ? k.rows : odd.length ? await candles0(id, 'OneDay', 1000, prio) : null; if (!days) return rows; const w = SRSplits.weeksFrom(rows, days, odd); stats2.weeks += w.n; return w.n || odd.length ? w.rows : rows; } catch (e) { return rows; }
+  }
+  async function candles0(id, interval, count, prio) {
     const key = id + '/' + interval, ttl = /Day|Week/.test(interval) ? 600000 : 60000, now = Date.now(); let hit = await kept(id, interval);
     let enough = hit && (hit.rows.length >= count || hit.all);
-    if (!enough && interval === 'OneDay' && count > 20 && await fromPack(id)) { hit = cache.get(key); enough = hit && (hit.rows.length >= count || hit.all); }   // the published history first
+    if (!enough && interval === 'OneDay' && count > 20 && await fromPack(id)) { hit = await kept(id, interval); enough = hit && (hit.rows.length >= count || hit.all); }   // the published history first
     if (hit && !hit.checked) { hit.checked = true; try { hit = await checkJumps(id, interval, key, hit, prio); } catch (e) { /* checked again next session */ hit.checked = false; } enough = hit && (hit.rows.length >= count || hit.all); }
     if (enough && now - hit.at < ttl) { stats.fromDevice++; return hit.rows.slice(-count); }
     const fkey = key + '/' + count;
@@ -1256,7 +1266,7 @@
       return out;
     }
     // the candles asked for by set(): put back after each drawing until the chart is complete, or he touches it
-    let goBars = null; function toBarsAsked() { if (!goBars || !bars.length) return; if (Date.now() > goBars.till) { goBars = null; return; } try { const n = bars.length; ch.span({ from: n + goBars.r - goBars.w, to: n + goBars.r }); } catch (e) { goBars = null; } }
+    let goBars = null; function toBarsAsked() { if (!goBars || !bars.length) return; if (!goBars.till) goBars.till = Date.now() + 15e3;   /* build 225: counted from the first candles, not from the tap: when they came late the view asked for was lost */ if (Date.now() > goBars.till) { goBars = null; return; } try { const n = bars.length; ch.span({ from: n + goBars.r - goBars.w, to: n + goBars.r }); } catch (e) { goBars = null; } }
     function paint(fit) {
       if (dead) return; if (goBars) setTimeout(toBarsAsked, 0); else if (per) setTimeout(toPeriod, 0);
       for (const b of frames.children) b.setAttribute('aria-selected', String(b.textContent === frame.k));
@@ -1464,7 +1474,7 @@
       if (o.range && QR.some((r) => r.k === o.range) && o.range !== qr.k) { const b = [...qBtns.children].find((x) => x.textContent === o.range); if (b) b.click(); }
       if (o.per) usePeriod(o.per, false); else if (o.frame && o.mode !== 'quick' && (per || o.frame !== frame.k)) { const b = [...frames.children].find((x) => x.textContent === o.frame); if (b) b.click(); }
       if (o.mode && o.mode !== mode) { if (o.mode === 'quick') toLine(); else setMode(o.mode); }
-      if (o.bars && !o.per) { goBars = { w: o.bars[0], r: o.bars[1], till: Date.now() + 15e3 }; box.addEventListener('pointerdown', () => { goBars = null; }, { once: true, capture: true }); toBarsAsked(); }
+      if (o.bars && !o.per) { goBars = { w: o.bars[0], r: o.bars[1], till: 0 }; box.addEventListener('pointerdown', () => { goBars = null; }, { once: true, capture: true }); toBarsAsked(); }
       if (o.full && !(ch.isFull && ch.isFull())) { const b = box.querySelector('.ch-btn[data-k="full"]'); if (b) setTimeout(() => { if (!dead) b.click(); }, 600); }
     }
     const api = { id: inst.id, sym: inst.symbol, name: inst.name || '', state, set, timing: () => lastLoad, back: () => { if (ch.back()) return true; if (comparePanel.hidden) return false; setCompareOpen(false); return true; }, destroy() { dead = true; top.remove(); if (capeOff) { capeOff(); want(who + '-cape', []); } if (obk) obk.destroy(); if (pageRO) pageRO.disconnect(); clearTimeout(compareTimer); ticks.delete(tick); want(who, []); want(compareWho, []); if (studyLive) want('fairref-' + inst.id, []); views.delete(api); ch.destroy(); } };

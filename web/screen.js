@@ -97,7 +97,7 @@
     async get() { const db = await this.open(); if (!db) return null; return new Promise((res) => { try { const q = db.transaction('s').objectStore('s').get('scan'); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); } catch (e) { res(null); } }); },
     async set(v) { const db = await this.open(); if (!db) return; try { db.transaction('s', 'readwrite').objectStore('s').put(v, 'scan'); } catch (e) { /* not kept: read again next time */ } },
   };
-  const useWide = (j) => { wide = j; packSet = new Set(j.packs || []); allMemo = null; idxMemo = null; };
+  const useWide = (j) => { if (window.SRSplits) SRSplits.fromScan(j.rows); wide = j; packSet = new Set(j.packs || []); allMemo = null; idxMemo = null; };
   // the scan's assets for the search's instant matches (live.js localSearch): symbol, name, kind and size, nothing else
   let idxMemo = null;
   const index = () => { if (!wide || !wide.rows) return []; if (!idxMemo) idxMemo = wide.rows.filter((r) => r.id > 0 && r.s).map((r) => ({ id: +r.id, s: String(r.s), n: String(r.n || ''), cls: r.cls || '', cap: r.cap > 0 && r.cap < 2e13 ? r.cap : 0, sec: r.sec || '', pop: r.pop || 0, px: r.px || 0, sd: r.sd || 0 })); return idxMemo; };   // sec, pop, px, sd: for the stop map (roommap.js, build 224)

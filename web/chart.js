@@ -1063,6 +1063,7 @@
     root.__lines = () => shownLines().map((d) => ({ kind: d.kind, broken: !!d.broken, major: !!d.major, span: d.span, now: d.now, from: d.a.t, to: d.b.t, full: d.full }));   // for the tests: the trendlines this zoom shows
     root.__setView = (k) => setView(k);
     root.__source = () => srcFrom;
+    root.__bars = () => bars.map((b) => ({ time: b.time, open: b.open, high: b.high, low: b.low, close: b.close }));   // for the tests: the candles drawn
     root.__shapes = () => autos.filter((d) => d.type === 'shape').map((d) => ({ name: d.name, tag: d.tag, side: d.side, xy: shapeXY(d) }));   // for the tests: the named shapes and where they are
     // a logarithmic price scale (Matteo, 22 Nov 2026: "Add logscale on all charts"): equal heights are equal percentage moves.
     // One setting for every chart (markets, labs, the demo account), the "log" button in the corner under the prices, as on

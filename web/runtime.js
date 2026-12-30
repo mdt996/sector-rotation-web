@@ -102,6 +102,8 @@
   // fund's price on the day of each buy) is asked again once a week, or when nothing usable is kept. Before this, every refresh
   // downloaded about 2 MB.
   const LONG = new Set(['SMH', 'SPY', 'EURUSD']);
+  // build 225: a split that eToro worked in twice or not at all (splits.js)
+  const mendDays = (iid, rows) => { if (!window.SRSplits || !rows.length || !SRSplits.of(iid).length) return rows; const m = SRSplits.mend(rows.map((r) => ({ ...r, t: Date.parse(r.date + 'T00:00:00Z') })), SRSplits.of(iid), 86400); return m.n ? m.rows.map(({ t, ...r }) => r) : rows; };
   async function fetchEtoro(sym, iid, cfg, kept, full) {
     const n = LONG.has(sym) ? 1000 : 400, last = kept && kept.length ? kept[kept.length - 1] : null;
     const age = last ? (Date.now() - Date.parse(last.date + 'T00:00:00Z')) / 864e5 : Infinity;
@@ -110,9 +112,9 @@
     const r = await etoroSend(url, etoroHeaders(cfg.apiKey, cfg.userKey), 1.5);   // paced: behind what the screen waits for, ahead of the once-a-day extras
     if (r.status !== 200) throw httpError('eToro', sym, r);
     const L = loaders[sym], rows = L ? L.fn({ answer: r.body }) : [];
-    if (!delta) { if (full && rows.length) full[sym] = Date.now(); return rows; }
+    if (!delta) { if (full && rows.length) full[sym] = Date.now(); return mendDays(iid, rows); }
     if (!rows.length) return kept;
-    const first = rows[0].date; return kept.filter((x) => x.date < first).concat(rows).slice(-n);
+    const first = rows[0].date; return mendDays(iid, kept.filter((x) => x.date < first).concat(rows).slice(-n));
   }
   function parseYahoo(body, sym) {
     const j = typeof body === 'string' ? JSON.parse(body) : body;
@@ -387,8 +389,9 @@
       try {
         const r = await etoroSend(`https://public-api.etoro.com/api/v1/market-data/instruments/${a.id}/history/candles/desc/${iv[0]}/600`, etoroHeaders(cfg.apiKey, cfg.userKey), 1);
         if (r.status !== 200) continue;
-        const rows = ((((JSON.parse(r.body).candles || [{}])[0] || {}).candles) || []).map((c) => ({ t: Date.parse(c.fromDate), date: String(c.fromDate).slice(0, 10), open: c.open, high: c.high, low: c.low, close: c.close }))
+        let rows = ((((JSON.parse(r.body).candles || [{}])[0] || {}).candles) || []).map((c) => ({ t: Date.parse(c.fromDate), date: String(c.fromDate).slice(0, 10), open: c.open, high: c.high, low: c.low, close: c.close }))
           .filter((c) => c.t > 0 && c.open > 0 && c.high > 0 && c.low > 0 && c.close > 0).sort((x, y) => x.t - y.t);
+        if (window.SRSplits) rows = SRSplits.mend(rows, SRSplits.of(a.id), iv[1]).rows.slice();
         while (rows.length && rows[rows.length - 1].t + iv[1] * 1000 > now) rows.pop();   // the candle still forming is not read
         if (rows.length < 262) continue;   // the model needs a year of candles of this size
         const n = rows.length, lastT = rows[n - 1].t, since = seen[key] != null ? seen[key] : rows[n - 2].t;   // a new alert starts with the last closed candle only

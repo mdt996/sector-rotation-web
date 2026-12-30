@@ -95,7 +95,7 @@
     const r = await SRApp.etoroGet(`/api/v1/data/instruments/${id}/candles?interval=1w&from=1970-01-01T00:00:00Z&limit=2000&format=compact`, prio);
     if (r.status !== 200) { const e = new Error('eToro ' + (r.status || 'unreachable')); e.status = r.status; throw e; }
     const j = JSON.parse(r.body), cols = j.columns || ['time', 'open', 'high', 'low', 'close', 'volume'], ix = (n) => cols.indexOf(n);
-    return (j.results || []).map((x) => { const t = Date.parse(x[ix('time')]); return { t, date: new Date(t).toISOString().slice(0, 10), open: +x[ix('open')], high: +x[ix('high')], low: +x[ix('low')], close: +x[ix('close')], volume: +x[ix('volume')] || 0 }; }).filter(ok).sort((a, b) => a.t - b.t);
+    return (j.results || []).map((x) => { const t = Date.parse(x[ix('time')]); return { t, date: new Date(t).toISOString().slice(0, 10), open: +x[ix('open')], high: +x[ix('high')], low: +x[ix('low')], close: +x[ix('close')], volume: +x[ix('volume')] || 0 }; }).filter(ok).sort((a, b) => a.t - b.t);   // the splits: extend()
   }
   // the deep weeks before the app's first week, joined at their ratio, walked back only while no jump the size of a split
   function joinDeep(deep, rows) {
@@ -184,6 +184,7 @@
       k = { at: missed ? now - 7 * 864e5 + 600000 : now, ys, yv: YV, deep: deep || [], y: y || [], yErr };
       memo.set(key, k); if (store) Promise.resolve(store.set(key, { v: 1, at: k.at, ys: ys, yv: YV, deep: packR(k.deep), y: packR(k.y), yErr })).catch(() => {});   // kept compact: 5,000 weeks of the S&P 500 are some 200 kB
     }
+    if (k && window.SRSplits && k.sv !== SRSplits.rev) { k.sv = SRSplits.rev; k.deep = SRSplits.mend(k.deep || [], SRSplits.of(id), 604800).rows; }   // build 225: eToro's older weeks too
     const n0 = rows.length; rows = sane(unglitch(rows));
     const dropped = n0 > rows.length && rows.length ? `eToro's weeks before ${new Date(rows[0].t).toISOString().slice(0, 7)} left out: on another scale.` : '';
     if (!k) return { rows, etoroFrom: rows.length ? rows[0].t : null, yahooFrom: null, note: dropped };
