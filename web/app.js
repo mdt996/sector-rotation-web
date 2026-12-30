@@ -336,7 +336,7 @@
 
   window.appBack = () => {
     const ss = document.querySelector('#sc-sheet .sc-sheet-x'); if (ss) { ss.click(); return true; }   // the asset sheet of Markets first
-    const gs = document.querySelector('.g-sheet-back .g-sheet-x'); if (gs) { gs.click(); return true; }   // an open sheet (a holding, the why) first
+    const gs = [...document.querySelectorAll('.g-sheet-back .g-sheet-x')].pop(); if (gs) { gs.click(); return true; }   // an open sheet (a holding, the why) first
     if (!sheet.hidden) { closeSettings(); return true; }
     if (window.SRLive && window.SRLive.back()) return true;
     if (cameFrom) { const [t, i] = cameFrom; cameFrom = null; showTab(t, i); return true; }

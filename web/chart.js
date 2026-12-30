@@ -136,7 +136,7 @@
     let drawings = lsGet(key, []), tool = 'cursor', draft = null, measure = null, bars = [], frame = { sec: 86400, show: 160 };
     let sel = null, drag = null, hist = [], guide = null, lastColor = DCOL[0], paneH = 300;   // sel: the selected drawing (its index, or 'm' for the measure); guide: the point being placed or moved
     let style = lsGet('sr.chartStyle', 'candles'); if (!STYLES.some(([k]) => k === style)) style = 'candles';
-    let ind = Object.assign({}, IND_DEFAULT, lsGet('sr.ind3', {})), zones = null, fair = null, levels = [], dead = false;
+    let ind = Object.assign({}, IND_DEFAULT, lsGet('sr.ind3', {})), zones = null, fair = null, room = null, levels = [], dead = false;
     // Three ways to look at the chart (Matteo, 21 Nov 2026: "sometimes they are a bit crowded ... especially when I represent
     // trendlines and horizontal resistances/support zones ... the app should be complete, but adaptable"; then, the same evening:
     // "By default clean chart must be actually clean"). Clean is the price alone: no average, line, level, arrow or label. Levels
@@ -433,6 +433,7 @@
     const prim = {
       req: null,
       attached(p) { this.req = p.requestUpdate; }, detached() { this.req = null; }, updateAllViews() {},
+      autoscaleInfo(a, b) { const n = bars.length; if (!room || !n || b < n - 1) return null; const p = bars[n - 1].close, L = [p * (1 - room.e), p * (1 + room.e)]; if (room.stop > 0 && Math.abs(room.stop / p - 1) < 0.35) L.push(room.stop); return { priceRange: { minValue: Math.min(...L), maxValue: Math.max(...L) } }; },   // build 219: the band and the stop have their place on the chart
       paneViews() {
         return [{
           zOrder: () => 'top',
@@ -560,6 +561,18 @@
         ctx.setLineDash([]);
         root.__fair = seen;   // for the tests
       } else root.__fair = null;
+      // build 219 (room.js): where two of three periods of two weeks end, by the asset's own movement of now: from the last candle on, wider as the
+      // square root of the days; with the stop it was opened for. Only when he asked for it
+      if (room && bars.length && frame.sec <= 604800) {
+        const l = bars[bars.length - 1], xa = xOf(l.time), xb = xOf(l.time + room.sec), X = (k) => (xa == null || xb == null ? null : xa + (xb - xa) * k), N = 24, col = '120,150,255', pt = []; for (let i = 0; i <= N; i++) { const k = i / N, x = X(k), u = yOf(l.close * (1 + room.e * Math.sqrt(k))), d = yOf(l.close * (1 - room.e * Math.sqrt(k))); if (x != null && u != null && d != null) pt.push([x, u, d]); }
+        if (pt.length > 2) {
+          ctx.beginPath(); pt.forEach((q, i) => (i ? ctx.lineTo(q[0] * hr, q[1] * r) : ctx.moveTo(q[0] * hr, q[1] * r))); for (const q of [...pt].reverse()) ctx.lineTo(q[0] * hr, q[2] * r); ctx.closePath(); ctx.fillStyle = `rgba(${col},0.18)`; ctx.fill(); ctx.strokeStyle = `rgba(${col},0.75)`; ctx.lineWidth = Math.max(1, r);
+          for (const j of [1, 2]) { ctx.beginPath(); pt.forEach((q, i) => (i ? ctx.lineTo(q[0] * hr, q[j] * r) : ctx.moveTo(q[0] * hr, q[j] * r))); ctx.stroke(); }
+          const e = pt[pt.length - 1], hi = l.close * (1 + room.e), lo = l.close * (1 - room.e), ink = dark() ? 'rgba(170,190,255,1)' : 'rgba(50,80,200,1)'; ask({ text: `${room.label} ${fmtP(hi)}`, short: fmtP(hi), tiny: fmtP(hi), x: e[0], align: 'right', xs: [[e[0], 'right']], y: e[1] - 9, color: ink, bg: true, pri: 90, must: true }); ask({ text: fmtP(lo), xs: [[e[0], 'right']], y: e[2] + 9, color: ink, bg: true, pri: 89, must: true });
+        }
+        if (room.stop > 0) { const y = yOf(room.stop), x0 = X(0); if (y != null && x0 != null) { ctx.strokeStyle = 'rgba(220,60,60,0.9)'; ctx.lineWidth = Math.max(1, 1.4 * r); ctx.setLineDash([5 * hr, 4 * hr]); ctx.beginPath(); ctx.moveTo(Math.max(0, x0 - 60) * hr, Math.round(y * r) + 0.5); ctx.lineTo(W, Math.round(y * r) + 0.5); ctx.stroke(); ctx.setLineDash([]); ask({ text: `Stop ${fmtP(room.stop)}`, xs: [[x0 - 8, 'right'], [W / hr - 8, 'right']], y: y - 8, color: 'rgba(220,60,60,0.95)', bg: true, pri: 91, must: true }); } }
+        root.__room = { e: room.e, stop: room.stop, n: pt.length, x: pt.length ? [pt[0][0], pt[pt.length - 1][0]] : null, w: W / hr };
+      } else root.__room = null;
     }
     // the trades a page puts on its chart (an account's value): by the view, none (Clean), the arrows and dots (Levels), or these
     // with their words (Full) where the words have room; the newest first, and more of them as you zoom in
@@ -1227,6 +1240,7 @@
       setZones(L) { zones = L; redraw(); },
       setFair(f) { fair = f && f.bear > 0 && f.bull > 0 ? f : null; redraw(); },
 slot, fit: () => { sizeMain(); }, note: (t) => { noteEl.textContent = t || ''; }, isFull: () => root.classList.contains('is-full'),
+      setRoom(o) { const was = room; room = o && o.e > 0 ? o : null; if (was || room) { redraw(); try { chart.priceScale('right').applyOptions({ autoScale: true }); } catch (e) { /* as it is */ } } },
       setLevels(l) { levels = Array.isArray(l) ? l : []; redraw(); },
       lw: () => ({ chart, candles }),   // for a chart of something else than an asset (the account's value): its own lines and markers
       setAuto(x) { autos = Array.isArray(x) ? x : []; redraw(); },

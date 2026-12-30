@@ -18,6 +18,8 @@
     'vi-sheet': { get: () => window.SRVi.state(), set: (s) => window.SRVi.load().then(() => { window.SRVi.open(s.date, s.seg); if (s.open) window.SRVi.point(s.open); }) },
     'cp-sheet': { get: () => window.SRCape.last(), set: (s) => window.SRCape.open(s && s.id ? s : null) },
     'as-sheet': { get: () => ({}), set: () => window.SRAssist.open() },
+    'room-sheet': { get: () => window.SRRoom.last(), set: (s) => { if (s && s.id) window.SRRoom.open(s); } },
+    'map-sheet': { get: () => ({}), set: () => window.SRRoom.map() },
     'bt-sheet': { get: () => ({}), set: () => window.SRBets.open(H()) },
     'fall-sheet': { get: () => ({}), set: () => window.SRChecks.openFall(H()) },
     'sold-sheet': { get: () => ({}), set: () => window.SRChecks.openSold() },
@@ -26,7 +28,7 @@
     settings: { get: () => ({}), set: () => window.appOpenSettings() },
   };
   function sheetNow() {
-    const a = document.querySelector('.g-sheet-back'); if (a) { const s = a.querySelector('.g-sheet'), k = a.dataset.k || [...s.classList].find((c) => SHEETS[c]) || ''; return { k, el: s, src: a }; }
+    const a = [...document.querySelectorAll('.g-sheet-back')].pop(); if (a) { const s = a.querySelector('.g-sheet'), k = a.dataset.k || [...s.classList].find((c) => SHEETS[c]) || ''; return { k, el: s, src: a }; }
     const b = $('sc-sheet'); if (b) return { k: 'asset', el: b.querySelector('.sc-sheet-panel'), src: b };
     const c = $('settings'); return c && !c.hidden ? { k: 'settings', el: c.querySelector('.settings-body'), src: c } : null;
   }

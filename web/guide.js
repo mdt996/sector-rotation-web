@@ -742,6 +742,7 @@
       s.appendChild(el('div', 'g-sheet-lead', `${nameOf(h.ticker, H) || h.name || h.ticker}${h.tracks && h.tracks !== h.ticker && !h.times ? ` (follows ${h.tracks})` : ''}`));
       if (h.times) { const n = { GOLD: 'gold', SILVER: 'silver' }[h.tracks] || h.tracks; s.appendChild(el('div', 'g-hint g-times', `${h.times}× ${n}'s move of each day. Over weeks it can differ from ${h.times}× ${n}.`)); kv(s, 'Counts as', `${eur(h.times * h.value)} of ${n} in your risk: ${h.times}× its money`); }
       kv(s, 'Share', `${p0(h.value / (st.total || 1))} of your portfolio${h.chg != null ? ` · ${pct(h.chg)} today` : ''}`);
+      if (window.SRRoom) window.SRRoom.holding(s, h);
       stakeLines(s, h, stakeInfo(H));
       if (st.P) kv(s, 'In the plan', kept ? 'Kept outside the plan: the app never asks you to sell it.' : line ? `Plan line ${line.t}: target ${eur(st.size * line.w)}, you hold ${eur(st.cur[line.t] || 0)}.` : st.T && lineFor(h, allLines(st.p)) ? 'Part of the plan, but its signal is off: Today asks you to sell it.' : `Outside “${st.P.name}”: the set-up on Today would sell it. No deadline.`);
       { const t = terOf(h.ticker), K = h.value > 0 && h.ticker !== 'CASH' ? keepNow() : null, r = K && K.rows.get(h.ticker), hh = r ? K.H.find((x) => x.ticker === h.ticker) : null;
@@ -1050,5 +1051,5 @@
   setInterval(() => { if (document.hidden || ui.busy) return; SRApp.renderDraw('today'); SRApp.renderDraw('pfolio'); }, 10000);
   setInterval(() => { if (!document.hidden && plan().id === 'smh') loadSignal(); }, 5 * 60000);
   SRApp.onChange(() => { if (plan().id === 'smh') { if (window.SRLive && window.SRLive.want) window.SRLive.want('guide', [SMH_ID]); loadSignal(); } });
-  window.SRGuide = { PLANS, holdings, openSheetOf, planState: () => planState(holdings()), swingOrders: () => { const H = holdings(); return swingOrders(H, planState(H)); }, signal: () => sig, computeSignal, weekEnd };
+  window.SRGuide = { PLANS, holdings, openSheetOf, closeSheet, planState: () => planState(holdings()), swingOrders: () => { const H = holdings(); return swingOrders(H, planState(H)); }, signal: () => sig, computeSignal, weekEnd };
 })();

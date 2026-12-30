@@ -1259,7 +1259,7 @@
       if (dead) return; if (goBars) setTimeout(toBarsAsked, 0); else if (per) setTimeout(toPeriod, 0);
       for (const b of frames.children) b.setAttribute('aria-selected', String(b.textContent === frame.k));
       syncFrameBtn();
-      ch.setBars(bars, frame, fit); if (per && !goBars) toPeriod(); if (ch.setSource) { const e = bars.findIndex((b) => b.src !== 'y'); ch.setSource(e > 0 ? bars[e].time : null); } ch.setZones(L); ch.setFair(fairOf()); ch.setLevels(srLevels()); benchSoon();
+      ch.setBars(bars, frame, fit); if (per && !goBars) toPeriod(); if (ch.setSource) { const e = bars.findIndex((b) => b.src !== 'y'); ch.setSource(e > 0 ? bars[e].time : null); } ch.setZones(L); ch.setFair(fairOf()); if (ch.setRoom) ch.setRoom(window.SRRoom ? window.SRRoom.band(inst.id) : null); ch.setLevels(srLevels()); benchSoon();
       const frameChanged = frame !== compareFrame;
       compareFrame = frame; compareKey = '';
       if (compareAsset) { if (frameChanged) loadComparison(); else renderComparison(); }
@@ -1534,7 +1534,7 @@
   let direct = false; // an asset opened from Today, Portfolio or Markets: Back closes the sheet
   function back() { if (peekOff()) { $('search-q').value = ''; $('search-q').blur(); return true; } for (const v of views) if (v.back()) return true; for (const f of backs) { try { if (f()) return true; } catch (e) { /* the next one */ } } if (sheet().hidden) return false; if (!$('search-detail').hidden) { if (direct) { direct = false; close(); } else { closeDetail(); if (!$('search-q').value.trim()) listDefault(); } } else close(); return true; }
   let partHis = null;   // build 206: the part he had chosen, kept while Jarvis shows another; the next asset he opens himself has his again
-  function openAsset(inst, look) { if (look !== 'look' && partHis != null) { avPartNow = partHis; partHis = null; } if (window.SRUse) { window.SRUse.hit('Asset page', 'screen', 'Asset page'); setTimeout(window.SRUse.scan, 5000); } direct = true; sheet().hidden = false; document.body.classList.add('sheet-open'); openDetail(inst); }   // the page opens at its top: the name, the price and the chart
+  function openAsset(inst, look) { if (look !== 'look' && window.SRRoom) window.SRRoom.off(); if (look !== 'look' && partHis != null) { avPartNow = partHis; partHis = null; } if (window.SRUse) { window.SRUse.hit('Asset page', 'screen', 'Asset page'); setTimeout(window.SRUse.scan, 5000); } direct = true; sheet().hidden = false; document.body.classList.add('sheet-open'); openDetail(inst); }   // the page opens at its top: the name, the price and the chart
   // build 205: what the search sheet shows (an asset's page, or the search itself), and an asset opened as it was
   function place() { if (!sheet() || sheet().hidden) return null; const D = $('search-detail'); return view && !D.hidden ? Object.assign(view.state(), { inst: shownInst, sy: Math.round(sheet().scrollTop), dy: Math.round(D.scrollTop), direct }) : { inst: null }; }
   function show(o) { if (o.look && partHis == null) partHis = avPartNow; openAsset(o.inst, o.look ? 'look' : ''); direct = o.direct !== false; view.set(o); }

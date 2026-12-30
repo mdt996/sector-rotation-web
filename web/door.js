@@ -24,6 +24,7 @@
   const SHEETS = {   // name: [plain name, English words, Italian words, what else it takes]
     gareth: ['Gareth and his team', 'Gareth, Verified Investing, his ideas, what he said today', 'Gareth, le sue idee, cosa ha detto oggi', 'part: ideas, markets, learn or videos; asset: the idea or the market to open'], holding: ['One of your holdings', 'my position in, how much I have of', 'la mia posizione in, quanto ho di', 'asset: the ticker you hold'],
     card: ['An asset in short', 'quick look at an asset', 'uno sguardo veloce', 'asset'], shiller: ['Shiller P/E', 'Shiller P/E, is the market expensive', 'Shiller, il mercato è caro', 'asset (none: the US market)'], assistant: ['The app’s assistant', 'assistant, is the app working', 'assistente, l’app funziona', ''],
+    room: ['Room: how often a stop is reached', 'is the stop too tight, how much does it usually move in two weeks', 'lo stop è troppo stretto, quanto si muove di solito in due settimane', 'asset (an idea with a stop, a holding, or any asset)'], stops: ['The 3D map of stops', '3D map, volatility map', 'mappa 3D, mappa della volatilità', ''],
     bets: ['Same bets', 'same bets, am I diversified', 'scommesse uguali, sono diversificato', ''], fall: ['If it falls', 'how much could I lose, worst fall', 'quanto potrei perdere', ''], sold: ['After you sold', 'what my sales did next', 'dopo che ho venduto', ''],
   };
   const GPART = { ideas: 'ideas', markets: 'market', learn: 'learn', videos: 'videos' };
@@ -39,7 +40,7 @@
     if (m) { o.candles = m[1] ? pick(CANDLES, m[1]) : '1D'; if (!o.candles) return { ...o, no: `no candles of ${text(m[1], 10)}` }; } else if (v && !o.sheet && !o.where) { o.period = pick(PERIODS, v); if (!o.period) return { ...o, no: `“${text(v, 24)}” is not a view of the app` }; }
     if (o.place && !PLACES[o.place]) return { ...o, no: `“${o.place}” is not a page of the app` };
     if (o.part && !(o.sheet === 'gareth' ? GPART[o.part] : PARTS[o.part])) return { ...o, no: `“${o.part}” is not a part of it` };
-    if ((o.period || o.candles || (o.part && o.sheet !== 'gareth')) && !o.asset) return { ...o, no: 'which asset?' }; if ((o.sheet === 'holding' || o.sheet === 'card') && !o.asset) return { ...o, no: 'which asset?' };
+    if ((o.period || o.candles || (o.part && o.sheet !== 'gareth')) && !o.asset) return { ...o, no: 'which asset?' }; if (['holding', 'card', 'room'].includes(o.sheet) && !o.asset) return { ...o, no: 'which asset?' };
     if (!o.place && !o.asset && !o.sheet && !o.where) return { ...o, no: 'nothing to show' };
     return o;
   }
@@ -48,7 +49,7 @@
     return { build, how: 'Send {"id","at","place","asset","part","view","say"}: see AGREEMENT.md. Every example here is opened by the tests of each build.',
       places: row('place', PLACES, (k) => ({ place: k })), assetParts: row('part', PARTS, (k) => ({ asset: k === 'book' ? 'BTC' : 'NVDA', part: k })),
       periods: Object.entries(PERIODS).map(([k, v]) => ({ view: k, name: 'The price as a line, ' + v[0], en: v[0], it: v[1], example: { asset: 'NVDA', view: k } })), candles: Object.entries(CANDLES).map(([k, v]) => ({ view: 'candles-' + k, name: v[0], en: v[0], it: v[1], example: { asset: 'NVDA', view: 'candles-' + k } })),
-      sheets: row('view', SHEETS, (k) => (k === 'gareth' ? { view: 'gareth', part: 'ideas', asset: 'SNDK' } : k === 'holding' ? { view: 'holding', asset: 'MSTR' } : k === 'card' || k === 'shiller' ? { view: k, asset: 'NVDA' } : { view: k })),
+      sheets: row('view', SHEETS, (k) => (k === 'gareth' ? { view: 'gareth', part: 'ideas', asset: 'SNDK' } : k === 'holding' ? { view: 'holding', asset: 'MSTR' } : k === 'card' || k === 'shiller' || k === 'room' ? { view: k, asset: 'NVDA' } : { view: k })),
       ask: { view: 'where', name: 'Only answers with what is on screen, opens nothing', example: { view: 'where' } }, assets: 'Any symbol eToro has: NVDA, ISP.MI, BTC, GOLD, SPY.' };
   }
   if (typeof module !== 'undefined' && module.exports) { module.exports = { read, catalogue }; return; }
@@ -68,19 +69,19 @@
   function look1(o) { const L = window.localStorage, was = HIS.map((k) => L.getItem(k)); window.SRLive.show({ ...o, look: true }); HIS.forEach((k, i) => { try { if (was[i] == null) L.removeItem(k); else L.setItem(k, was[i]); } catch (e) { /* kept as shown */ } }); }
   let bar = null, barT = 0;
   function say(t) { clearTimeout(barT); if (bar) bar.remove(); bar = null; if (!t) return; bar = el('button', 'jv-bar'); bar.type = 'button'; bar.setAttribute('role', 'status'); bar.append(el('b', '', 'Jarvis:'), document.createTextNode(' ' + t)); bar.addEventListener('click', () => say('')); document.body.appendChild(bar); barT = setTimeout(() => say(''), 9000); }
-  const SAID = { 'vi-sheet': 'gareth', 'cp-sheet': 'shiller', 'as-sheet': 'assistant', 'bt-sheet': 'bets', asset: 'card' };   // the sheets of place.js by the names of the catalogue
-  const names = () => { const w = window.SRPlace.where(), a = (w.asset && w.asset.inst) || (w.side && w.side.inst), s = w.asset || w.side; return { place: w.place, ...(a ? { asset: a.symbol, part: String(s.part || '').toLowerCase(), view: s.mode === 'detail' ? 'candles-' + s.frame : s.range } : {}), ...(w.sheet ? { sheet: SAID[w.sheet.k] || w.sheet.k.replace(/-sheet$/, ''), ...(w.sheet.s && w.sheet.s.t ? { open: w.sheet.s.t } : w.sheet.s && w.sheet.s.symbol ? { open: w.sheet.s.symbol } : w.sheet.k === 'asset' ? { open: ((window.SRScreen.all().find((x) => +x.id === +w.sheet.s.id) || {}).sym) || '' } : {}), ...(w.sheet.s && w.sheet.s.seg ? { sheetPart: w.sheet.s.seg } : {}), ...(w.sheet.s && w.sheet.s.open ? { open: w.sheet.s.open } : {}) } : {}) }; };
+  const SAID = { 'vi-sheet': 'gareth', 'cp-sheet': 'shiller', 'as-sheet': 'assistant', 'bt-sheet': 'bets', 'map-sheet': 'stops', asset: 'card' };   // the sheets of place.js by the names of the catalogue
+  const names = () => { const w = window.SRPlace.where(), a = (w.asset && w.asset.inst) || (w.side && w.side.inst), s = w.asset || w.side; return { place: w.place, ...(a ? { asset: a.symbol, part: String(s.part || '').toLowerCase(), view: s.mode === 'detail' ? 'candles-' + s.frame : s.range } : {}), ...(w.sheet ? { sheet: SAID[w.sheet.k] || w.sheet.k.replace(/-sheet$/, ''), ...(w.sheet.s && w.sheet.s.t ? { open: w.sheet.s.t } : w.sheet.s && w.sheet.s.symbol ? { open: w.sheet.s.symbol } : w.sheet.k === 'asset' ? { open: ((window.SRScreen.all().find((x) => +x.id === +w.sheet.s.id) || {}).sym) || '' } : {}), ...(w.sheet.s && w.sheet.s.seg ? { sheetPart: w.sheet.s.seg } : {}), ...(w.sheet.s && w.sheet.s.open ? { open: w.sheet.s.open } : w.sheet.k === 'room-sheet' && w.sheet.s ? { open: w.sheet.s.sym } : {}) } : {}) }; };
   async function run(c) {
     const o = read(c, Date.now()); if (!o.id || done().includes(o.id)) return null; if (o.old) return null; const ans = (ok, why) => ({ id: o.id, ok, ...(why ? { why } : {}), at: Date.now(), on: names() });
     mark(o.id); if (o.no) return ans(false, o.no); if (o.where) return ans(true);
     while (/^(typing|drawing)$/.test(window.SRPlace.busy(0))) { if (Date.now() - o.at > 12e4) return ans(false, 'he was filling a field or drawing'); await wait(700); }   // never over something half done
-    let inst = null; if (o.asset && !['gareth', 'holding'].includes(o.sheet)) { inst = await assetOf(o.asset); if (!inst) return ans(false, `“${o.asset}” was not found on eToro`); }
-    const V = window.SRVi; if (o.sheet === 'gareth') { await V.load(); if (!V.data()) return ans(false, 'no summary of Gareth on this device: it needs the GitHub key'); }
+    let inst = null; if (o.asset && !['gareth', 'holding'].includes(o.sheet)) { inst = await assetOf(o.asset); if (!inst && o.sheet !== 'room') return ans(false, `“${o.asset}” was not found on eToro`); }
+    const V = window.SRVi; if (o.sheet === 'gareth') { await V.load(); if (!V.data()) return ans(false, 'no summary of Gareth on this device: it needs the GitHub key'); } else if (o.sheet === 'room' || o.sheet === 'stops') await V.load();
     clear(); if (o.place) window.appGo(o.place); let ok = true, why = '';
     if (o.sheet === 'gareth') { V.open(null, GPART[o.part] || 'ideas'); if (o.asset && !V.point(o.asset)) { ok = false; why = `nothing on ${o.asset} in that part today`; } }
     else if (o.sheet === 'holding') { if (!o.place) window.appGo('holdings'); if (!window.SRGuide.openSheetOf(o.asset)) { ok = false; why = `${o.asset} is not among the holdings`; } }
     else if (o.sheet === 'card') { const r = window.SRScreen.all().find((x) => +x.id === +inst.id); if (r) window.SRScreen.sheet(r); else look1({ inst }); }
-    else if (o.sheet === 'shiller') window.SRCape.open(inst); else if (o.sheet === 'assistant') window.SRAssist.open(); else if (o.sheet === 'bets') window.SRBets.open(window.SRGuide.holdings()); else if (o.sheet === 'fall') window.SRChecks.openFall(window.SRGuide.holdings()); else if (o.sheet === 'sold') window.SRChecks.openSold();
+    else if (o.sheet === 'shiller') window.SRCape.open(inst); else if (o.sheet === 'assistant') window.SRAssist.open(); else if (o.sheet === 'stops') window.SRRoom.map(); else if (o.sheet === 'room') { if (!window.SRRoom.openFor(o.asset, inst)) { ok = false; why = `“${o.asset}” was not found`; } else { for (let i = 0; i < 40 && !document.querySelector('.room-sheet'); i++) await wait(250); if (!document.querySelector('.room-sheet')) { ok = false; why = 'its daily history could not be read: try again in a minute'; } } } else if (o.sheet === 'bets') window.SRBets.open(window.SRGuide.holdings()); else if (o.sheet === 'fall') window.SRChecks.openFall(window.SRGuide.holdings()); else if (o.sheet === 'sold') window.SRChecks.openSold();
     else if (inst) look1({ inst, part: o.part ? PARTS[o.part][3] : undefined, mode: o.candles ? 'detail' : o.period ? 'quick' : undefined, range: o.period, frame: o.candles });
     say(o.say); await wait(600); if (['bets', 'fall', 'sold'].includes(o.sheet) && !document.querySelector('.g-sheet-back')) { ok = false; why = 'its figures are not ready yet: try again in a minute'; }
     return ans(ok, why);

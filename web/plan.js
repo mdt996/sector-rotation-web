@@ -66,13 +66,14 @@
 
   // ---- the sheet: plan a trade on one asset ----
   let sheetEl = null;
-  const close = () => { if (sheetEl) { sheetEl.remove(); sheetEl = null; } };
-  function sheet(title, cls, build) {
-    close();
+  // build 219: a sheet can open over the one he is reading (over: true); closing it brings that one back as he left it. close() closes them all
+  const under = [], close = () => { for (const s of [sheetEl, ...under.splice(0)]) if (s) s.remove(); sheetEl = null; }, back1 = () => { if (sheetEl) sheetEl.remove(); sheetEl = under.pop() || null; if (sheetEl) sheetEl.inert = false; };
+  function sheet(title, cls, build, over) {
+    if (over && sheetEl && sheetEl.isConnected) { sheetEl.inert = true; under.push(sheetEl); sheetEl = null; } else close();
     const back = el('div', 'g-sheet-back gp-back'), s = back.appendChild(el('div', 'g-sheet ' + cls)); s.setAttribute('role', 'dialog'); s.setAttribute('aria-label', title);
     const h = s.appendChild(el('div', 'g-sheet-h')); h.appendChild(el('b', '', title));
-    const x = h.appendChild(el('button', 'g-sheet-x', '✕')); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.addEventListener('click', close);
-    build(s); back.addEventListener('click', (e) => { if (e.target === back) close(); }); document.body.appendChild(back); sheetEl = back;
+    const x = h.appendChild(el('button', 'g-sheet-x', '✕')); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.addEventListener('click', back1);
+    build(s); back.addEventListener('click', (e) => { if (e.target === back) back1(); }); document.body.appendChild(back); sheetEl = back;
   }
   const field = (box, label, value, hint) => { const f = box.appendChild(el('label', 'gp-f')); f.appendChild(el('span', '', label)); const i = f.appendChild(el('input')); i.type = 'text'; i.inputMode = 'decimal'; i.autocomplete = 'off'; i.value = value == null ? '' : value; if (hint) i.placeholder = hint; return i; };
   const trim = (x) => (x == null || !isFinite(x) ? '' : String(+(+x).toPrecision(6)));
