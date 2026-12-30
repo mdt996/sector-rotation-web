@@ -100,7 +100,7 @@
   const useWide = (j) => { wide = j; packSet = new Set(j.packs || []); allMemo = null; idxMemo = null; };
   // the scan's assets for the search's instant matches (live.js localSearch): symbol, name, kind and size, nothing else
   let idxMemo = null;
-  const index = () => { if (!wide || !wide.rows) return []; if (!idxMemo) idxMemo = wide.rows.filter((r) => r.id > 0 && r.s).map((r) => ({ id: +r.id, s: String(r.s), n: String(r.n || ''), cls: r.cls || '', cap: r.cap > 0 && r.cap < 2e13 ? r.cap : 0 })); return idxMemo; };
+  const index = () => { if (!wide || !wide.rows) return []; if (!idxMemo) idxMemo = wide.rows.filter((r) => r.id > 0 && r.s).map((r) => ({ id: +r.id, s: String(r.s), n: String(r.n || ''), cls: r.cls || '', cap: r.cap > 0 && r.cap < 2e13 ? r.cap : 0, sec: r.sec || '', pop: r.pop || 0, px: r.px || 0, sd: r.sd || 0 })); return idxMemo; };   // sec, pop, px, sd: for the stop map (roommap.js, build 224)
   let warm = SDB.get().then((j) => { if (j && j.rows && !wide) { useWide(j); SRApp.renderDraw('screener'); SRApp.renderDraw('ranks'); SRApp.renderDraw('today'); } }).catch(() => {});
   async function loadWide(force) {
     if (wideBusy || !window.SRSync || !window.SRSync.getFile || (!force && Date.now() - wideAt < 20 * 60e3)) return;
@@ -678,6 +678,7 @@
       for (const x of byDay(list, moveOf)) { tileIds.push(x.r.id); if (!x.m && !bySym.has(x.r.sym)) needLite.push(x.r.id); tile(map, x.r, x.small, x.m, x.label); }
     };
     const all0 = !F.cls, cut = (kind) => (all0 ? WORLD[kind].slice(0, FIRST[kind]) : WORLD[kind]);
+    const roomLink = (g) => { if (!window.SRRoomMap) return; const b = box.appendChild(el('button', 'sc-room')); b.type = 'button'; b.append(el('span', '', 'How often is a stop hit by chance?'), el('b', '', '3D map ›')); b.addEventListener('click', () => window.SRRoomMap.map(null, g, '3d')); };   // build 224: the stop map of the part he is looking at
     if (all0 || F.cls === 'Stocks') {   // the sectors: a tap opens the sector fund's chart, its companies are one tap from there
       sectorGrid(box, moveOf, bySym, F.sec, (r, name, sec, on) => { if (r.id) open({ ...r, name: r.name || name }); else pick({ sec: on ? '' : sec }); });
       for (const [sym] of TILES[0][1]) { const r = bySym.get(sym); if (r && r.id) tileIds.push(r.id); }
@@ -686,6 +687,7 @@
         c.appendChild(el('span', '', (sym && SECKEY[sym] ? T(SECKEY[sym]) : F.sec) + ' · ' + T('companies'))); c.appendChild(el('b', '', '×')); c.setAttribute('aria-label', `${F.sec}: back to every sector`);
         c.addEventListener('click', () => pick({ sec: '' }));
       }
+      roomLink(F.sec ? 's:' + F.sec : 'sectors');
     }
     if (all0 || F.cls === 'Indices') group(T('indices'), 'w-Indices', 'Indices', cut('Indices'));
     if (all0 || F.cls === 'Commodity') group(T('commodities'), 'w-Commodity', 'Commodity', cut('Commodity'));
@@ -697,6 +699,7 @@
     if (all0) group('Leveraged ETFs', 'w-lever', 'ETF', LEVTOP.map((sym) => LEVER.flatMap((g) => g[1]).find((x) => x[0] === sym)));
     if (all0 || F.cls === 'Crypto') group(T('crypto'), 'w-Crypto', 'Crypto', cut('Crypto'));
     if (needLite.length) loadLite(needLite);
+    if (!all0 && F.cls !== 'Stocks' && F.cls[0] !== '@') roomLink(F.cls);
     const sectors = SRApp.disclosure(extra, 'market-sectors', 'Sectors and industries', 'weakest to strongest today'); { const sd = sectors.closest('details'); if (sd && F.cls === 'ETF') sd.hidden = true; }   // the ETFs tab shows them as tiles above
     for (const [head, list] of TILES) {
       sectors.appendChild(el('div', 'sc-maph', head)); const m2 = sectors.appendChild(el('div', 'sc-map sc-map2'));
@@ -896,5 +899,6 @@
   const showSector = (sym) => { const sec = SECTOR[sym]; if (!sec) return false; Object.assign(F, { sec, cls: F.cls === 'Stocks' ? 'Stocks' : '' }); shown = 60; hlId = null; allMemo = null; saveF();
     if (document.body.classList.contains('sheet-open') && window.SRLive && SRLive.close) SRLive.close();
     if (window.appGo) window.appGo('screener'); SRApp.renderDraw('screener'); return true; };
-  window.SRScreen = { live: () => (wide && wide.live && wide.live.any && wide.live.buy && wide.live.from ? wide.live : null), index, showSector, sectorOf: (sym) => SECTOR[sym] || null, sectorsToday, sectorsLine, _lite: lite, spark: (id) => { const r = all().find((x) => +x.id === +id); return r && r.k && r.k.length >= 8 ? { v: [...r.k].map((ch) => B64.indexOf(ch)).filter((q) => q >= 0), c60: r.c60 } : null; }, watch: { list: starred, has: isStar, toggle: toggleStar, button: starButton }, closeSheet, sheet: openSheet, chosen, choose, deckCard, fin: finOf, finRanks, ma: maOf, maRanks, dv: dvRankOf, dvRanks, dvSay, showRank, topOf, openRank, prepare, known, dayMove, scanMade: () => (wide ? wide.made : null), macro: () => (wide && wide.macro && wide.macro.s ? wide.macro : null), packs: () => packSet, rows, all, load, open, SHORT, top, loadWide, filters: F, odds: oddsText, count: () => all().length, record: () => (wide ? wide.record : null), loadPractice, practice: () => prac, review: () => review, audit: () => audit, vmSilent, demoWatch, demo: () => ({ p: demo, at: demoAt, err: demoErr, hist, curve }) };
+  const sectorList = () => TILES[0][1].map(([sym, short]) => ({ sec: SECTOR[sym], sym, name: SECKEY[sym] ? T(SECKEY[sym]) : short }));
+  window.SRScreen = { sectors: sectorList, live: () => (wide && wide.live && wide.live.any && wide.live.buy && wide.live.from ? wide.live : null), index, showSector, sectorOf: (sym) => SECTOR[sym] || null, sectorsToday, sectorsLine, _lite: lite, spark: (id) => { const r = all().find((x) => +x.id === +id); return r && r.k && r.k.length >= 8 ? { v: [...r.k].map((ch) => B64.indexOf(ch)).filter((q) => q >= 0), c60: r.c60 } : null; }, watch: { list: starred, has: isStar, toggle: toggleStar, button: starButton }, closeSheet, sheet: openSheet, chosen, choose, deckCard, fin: finOf, finRanks, ma: maOf, maRanks, dv: dvRankOf, dvRanks, dvSay, showRank, topOf, openRank, prepare, known, dayMove, scanMade: () => (wide ? wide.made : null), macro: () => (wide && wide.macro && wide.macro.s ? wide.macro : null), packs: () => packSet, rows, all, load, open, SHORT, top, loadWide, filters: F, odds: oddsText, count: () => all().length, record: () => (wide ? wide.record : null), loadPractice, practice: () => prac, review: () => review, audit: () => audit, vmSilent, demoWatch, demo: () => ({ p: demo, at: demoAt, err: demoErr, hist, curve }) };
 })();

@@ -482,7 +482,7 @@
     // The page's parts one tap away (Matteo, 24 Nov 2026: "so that info are easier to reach"): a row of names between the chart and
     // the details, which stays on top while they scroll. Only the parts this asset has; not on the wide two-column page.
     const jump = page.insertBefore(el('nav', 'av-jump'), side); jump.setAttribute('aria-label', 'Parts of this page'); jump.hidden = true;
-    let capeV = null, bookBox = null, obk = null;   // a coin's order book on Revolut X (obook.js, build 189): the part Book
+    let capeV = null, roomV = null, bookBox = null, obk = null;   // a coin's order book on Revolut X (obook.js, build 189): the part Book
     // Build 181 (Matteo, 6 Dec 2026: less text, "show one line, and open the rest on a tap"): the row is now TABS: one part shown
     // at a time (Signal first), the others a tap away; the choice holds while the app runs (`avPartNow`). On the wide two-column
     // page, or with `sr.avParts` = "all" (the UI checks' pages, written before this build), every part shows as before.
@@ -495,6 +495,7 @@
       // choice itself is kept, so the signal shows once it is drawn
       const cur = parts.some(([t]) => t === avPartNow) ? avPartNow : parts.length ? parts[0][0] : null;
       for (const [t, e] of cand) if (e) e.classList.toggle('av-off', !all && t !== cur && parts.some(([x]) => x === t));
+      if (roomV) roomV.classList.toggle('av-off', verdictEl.classList.contains('av-off'));   // build 224: a line under the Signal part
       if (capeV) capeV.classList.toggle('av-off', gauge.hidden || gauge.classList.contains('av-off'));   // build 204: a line of the Value part
       const sig = parts.map((x) => x[0]).join() + '|' + (all ? '*' : cur); if (jump.dataset.sig === sig) return; jump.dataset.sig = sig; jump.replaceChildren(); jump.hidden = parts.length < 3;
       jump.setAttribute('role', all ? 'navigation' : 'tablist'); jump.classList.toggle('is-tabs', !all);
@@ -704,6 +705,7 @@
     // the value as a picture instead of two lines of figures: the band from bear to bull, the base, and where the price stands
     // the fair value at the top of the page's details, right under the signal (the audit of 24 Nov 2026: it sat under the technical lists)
     const gauge = side.insertBefore(el('div', 'fv-g'), aboutBox); gauge.hidden = true;
+    if (window.SRRoom && !opts.embed && inst.id) { roomV = side.insertBefore(el('div', 'av-room av-off'), gauge); window.SRRoom.asset(roomV, inst); }   // build 224: how often its normal moves alone hit a stop; the tap opens the squares and its own 3D map
     if (window.SRCape && !opts.embed) { capeV = side.insertBefore(window.SRCape.valueRow(inst), aboutBox); capeV.classList.add('av-off'); }
     const paintGauge = (fv, px) => {
       if (!fv && fairWhy) { gauge.hidden = false; if (gauge.dataset.key !== fairWhy) { gauge.dataset.key = fairWhy; gauge.replaceChildren(el('div', 'fv-g-none', fairWhy)); gauge.removeAttribute('role'); gauge.removeAttribute('aria-label'); gauge.title = ''; } return; }
@@ -1837,6 +1839,6 @@
   }
   // the part an asset page opens on (Markets' order-book ranking opens a coin on its Book)
   const wantPart = (p) => { if (typeof p === 'string' && p) avPartNow = p; };
-  window.SRLive = { _per: { candleOf, periodBars }, _daily: daily, _store: { keep, cache, stats2, jumpsOf }, _macro: { MACRO, macroWords }, wantPart,  close, preload, positionPL, liveIdOf: idOfAny, isCoin, marketOpen: (id) => marketOf(id).open, market: marketOf, marketAsk, dayChange, _mk: MK, marketLine, agoText, onMarket: (f) => marketSeen.add(f), onTick, onBack, streamState: () => ({ ok: STREAM.ok, state: STREAM.state, lastTick: STREAM.lastTick, subs: STREAM.subs.size }), tickNow: () => runTicks(false), streaming, candleStats: () => Object.assign({}, stats), views: () => [...views], open, back, isOpen: () => !!sheet() && !sheet().hidden, quotes, search, assetView, poll, candles, kept, want, openAsset, place, show, liveOf };
+  window.SRLive = { _per: { candleOf, periodBars }, _daily: daily, _store: { keep, cache, stats2, jumpsOf }, _macro: { MACRO, macroWords }, wantPart,  close, preload, positionPL, liveIdOf: idOfAny, isCoin, marketOpen: (id) => marketOf(id).open, market: marketOf, marketAsk, dayChange, _mk: MK, marketLine, agoText, onMarket: (f) => marketSeen.add(f), onTick, onBack, streamState: () => ({ ok: STREAM.ok, state: STREAM.state, lastTick: STREAM.lastTick, subs: STREAM.subs.size }), tickNow: () => runTicks(false), streaming, candleStats: () => Object.assign({}, stats), views: () => [...views], open, back, isOpen: () => !!sheet() && !sheet().hidden, quotes, search, near: localSearch, assetView, poll, candles, kept, want, openAsset, place, show, liveOf };
   init();
 })();

@@ -37,7 +37,10 @@
   const LARGE = new Set([15618]);   // SpaceX: the scan has no market value for it, and some nights not the share either (30 Dec 2026)
   function kindOf(id) {
     if (+id >= 100000 && +id < 200000) return 'coin'; if (LARGE.has(+id)) return 'big'; const I = window.SRScreen && window.SRScreen.index ? window.SRScreen.index() : []; if (!I.length) return undefined;   // the list of assets is still on its way
-    const r = I.find((x) => +x.id === +id), c = String((r && r.cls) || ''); if (!r) return null;
+    return kindIn(I.find((x) => +x.id === +id));
+  }
+  function kindIn(r) {
+    if (!r) return null; if (LARGE.has(+r.id)) return 'big'; const c = String(r.cls || '');
     return /^etf$/i.test(c) ? 'fund' : /^crypto/i.test(c) ? 'coin' : /^(commodit|indic|index)/i.test(c) ? 'other' : /^(forex|curr)/i.test(c) ? 'fx' : /^stock/i.test(c) ? (r.cap >= 1e10 ? 'big' : 'small') : null;
   }
   const num = (v) => (v == null ? '' : v >= 1000 ? Math.round(v).toLocaleString('en-US') : String(+(+v).toPrecision(5))), pc = (x) => (x < 0.0995 ? (100 * x).toFixed(1).replace(/\.0$/, '') : Math.round(100 * x)) + '%', about = (v) => (v >= 1000 ? Math.round(+v.toPrecision(3)).toLocaleString('en-US') : v >= 100 ? String(Math.round(v)) : String(+v.toPrecision(3)));   // the edges of a range are no exact prices
@@ -68,12 +71,18 @@
     const own = h.name && h.name !== h.ticker ? h.name : '', I = !own && l.symbol === h.ticker && window.SRScreen && window.SRScreen.index ? window.SRScreen.index().find((x) => +x.id === +l.id) : null;
     return { id: +l.id, sym: h.ticker, name: own || (I && I.n) || '', k: t ? 'fund' : kindOf(l.id), sd: swing(t && window.SRBets ? window.SRBets.times(m, t) : m), from, stop: P && from && (P.st < P.e) === (P.st < from) ? P.st : null, mine: true, times: t, of: l.symbol };
   }
+  // any asset (build 224; Matteo, 30 Dec 2026: "this 3D map should be available for all sectors and assets, not only for the ones I own"): its own last 20 days when they are here, else the nightly scan's
+  function ofAsset(a) {
+    const id = +(a.id || 0), r = id > 0 && window.SRScreen && window.SRScreen.index ? window.SRScreen.index().find((x) => +x.id === id) : null; if (!(id > 0)) return null;
+    return { id, sym: a.symbol || a.sym || (r && r.s) || '', name: a.name || (r && r.n) || '', k: r ? kindIn(r) : kindOf(id), sd: swing(hist(id)) || (r && r.sd) || null, from: live(id) || (r && r.px) || null, stop: null };
+  }
   // the line itself: a word and a sentence, a tap opens the rest. make(): the thing, asked again once its history is there
-  function line(box, make) {
+  function line(box, make, wait) {
     const b = box.appendChild(el('button', 'rm-line')); b.type = 'button'; const draw = (tried) => { const o = make(); b.hidden = !o; if (!o) return null; const r = read(o, tried); b.dataset.word = r.word || ''; b.replaceChildren(el('b', 'rm-w' + (r.word ? ' is-' + r.word : ''), r.word ? SAY[r.word] : r.e > 0 && !r.x && !r.none ? '±' + (r.e >= 0.03 ? Math.round(100 * r.e) + '%' : pc(r.e)) : 'Stop'), el('span', '', r.say), el('i', '', '›')); b.disabled = !!r.wait; if (o.k === undefined) setTimeout(() => { if (b.isConnected) draw(tried); }, 2500); return o; };
-    const o = draw(), d = b.closest('details'), get = () => { const q = make(); if (q && !(q.sd > 0)) want([q.id], () => { if (b.isConnected) draw(true); }); else draw(); }; if (!o || !(o.sd > 0)) { if (d && !d.open) d.addEventListener('toggle', get, { once: true }); else if (o) get(); }   // a folded idea asks for nothing until it is opened
+    const o = draw(), d = b.closest('details'), get = () => { if (wait > 0) { const w = wait; wait = 0; setTimeout(() => { if (b.isConnected) get(); }, w); return; } const q = make(); if (q && !(q.sd > 0)) want([q.id], () => { if (b.isConnected) draw(true); }); else draw(); }; if (!o || !(o.sd > 0)) { if (d && !d.open) d.addEventListener('toggle', get, { once: true }); else if (o) get(); }   // a folded idea asks for nothing until it is opened
     b.addEventListener('click', (e) => { e.stopPropagation(); const q = make(); if (q) open(q); }); return b;
   }
+  const asset = (box, a) => line(box, () => ofAsset(a), 2500);
   const idea = (box, x) => (x && x.id && x.stop > 0 ? line(box, () => ofIdea(x)) : null), holding = (box, h) => (h && h.ticker !== 'CASH' && h.value > 0 ? line(box, () => ofHolding(h)) : null);
 
   // ---- the sheet: how many of 100 squares, over one, two or four weeks; for what has no stop, a slider asks "what if" ----
@@ -84,20 +93,22 @@
     r.addEventListener('input', () => { say(); then(+r.value / 100); }); return l;
   }
   function open(o, how) {
-    if (!window.SRPlan) return; const Q = how || {}; let far = Q.far || 0.05, days = 10; last = { id: o.id, stop: o.stop, from: o.from, sym: o.sym, name: o.name, k: o.k, side: o.side, close: o.close, who: o.who, entry: o.entry, mine: o.mine, times: o.times, sd: o.sd }; const r0 = read(o);
+    if (!window.SRPlan) return; const Q = how || {}; let far = Q.far || 0.05, days = 10, cube = !!Q.cube, V3 = null; last = { id: o.id, stop: o.stop, from: o.from, sym: o.sym, name: o.name, k: o.k, side: o.side, close: o.close, who: o.who, entry: o.entry, mine: o.mine, times: o.times, sd: o.sd }; const r0 = read(o, true);
     window.SRPlan.sheet(o.stop ? `${o.sym}: the stop at ${num(o.stop)}` : `${o.sym}: normal moves`, 'room-sheet', (s) => {
-      if (r0.none && !(r0.e > 0)) { s.appendChild(el('p', 'bt-p', r0.say)); return; }
-      const guess = !o.stop && o.from > 0 ? slider(s, far, (f) => { far = f; draw(); }) : null, head = s.appendChild(el('div', 'ck-h')), seg = s.appendChild(el('div', 'vi-seg')), grid = s.appendChild(el('div', 'rm-100')), cap = s.appendChild(el('p', 'rm-cap2')), why = s.appendChild(el('p', 'rm-p')); grid.setAttribute('role', 'img'); for (let i = 0; i < 100; i++) grid.appendChild(el('i'));
+      if (!(r0.e > 0)) { s.appendChild(el('p', 'bt-p', r0.say)); return; }
+      const guess = !o.stop && o.from > 0 ? slider(s, far, (f) => { far = f; draw(); }) : null, head = s.appendChild(el('div', 'ck-h')), seg = s.appendChild(el('div', 'vi-seg')), grid = s.appendChild(el('div', 'rm-100')), own = s.appendChild(el('div', 'rm-map rm-own')), cap = s.appendChild(el('p', 'rm-cap2')), why = s.appendChild(el('p', 'rm-p')); grid.setAttribute('role', 'img'); for (let i = 0; i < 100; i++) grid.appendChild(el('i'));
       const at = () => (guess ? { ...o, stop: o.from * (1 - far), guess: true } : o), of = (q, d) => { const r = read(q); return ((r.P || []).find((z) => z.days === d) || {}).x; };
       for (const d of D().days) { if (!of(at(), d)) continue; const b = seg.appendChild(el('button', '', SPAN(o.k, d))); b.type = 'button'; b.dataset.d = d; b.addEventListener('click', () => { days = d; draw(); }); }
       function draw() {
-        const q = at(), r = read(q), x = of(q, days); for (const b of seg.children) { const on = +b.dataset.d === days; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on)); } const none = !x; for (const e of [head, seg, grid, cap, why]) e.hidden = none; if (none) return;
+        const q = at(), r = read(q), x = of(q, days); for (const b of seg.children) { const on = +b.dataset.d === days; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on)); } const none = !x; for (const e of [head, seg, grid, own, cap, why]) e.hidden = none; if (none) return;
         const n = Math.max(0, Math.min(100, five(x))), w = word(x); head.replaceChildren(el('b', '', many(x).replace('about ', '')), el('span', '', `times in 100, normal moves alone ${q.close ? `close ${r.up ? 'above' : 'below'}` : 'hit'} ${q.guess ? 'that stop' : num(q.stop)} within ${WITHIN(o.k, days)}`), w ? el('b', 'rm-w is-' + w, SAY[w]) : '');
-        [...grid.children].forEach((c, i) => { c.className = i < n ? 'is-' + ZONE(x) : ''; }); grid.setAttribute('aria-label', `${n} of 100 squares filled`); cap.textContent = `Each square: ${WITHIN(o.k, days)} like now. Filled: the stop was hit.`;
+        [...grid.children].forEach((c, i) => { c.className = i < n ? 'is-' + ZONE(x) : ''; }); grid.setAttribute('aria-label', `${n} of 100 squares filled`); grid.hidden = cube; own.hidden = !cube; last.cube = cube; cap.textContent = cube ? 'Higher and redder: hit more often. Turn it with a finger.' : `Each square: ${WITHIN(o.k, days)} like now. Filled: the stop was hit.`;
+        if (cube) { const L = r.P.filter((z) => z.x).map((z) => z.days); if (!V3) V3 = window.SRRoomMap.solid(own, null, null, [SPAN(o.k, L[0]), SPAN(o.k, L[L.length - 1])]); V3.set([{ ...q, label: `${pc(r.dist)} away`, dist: r.dist, x, at: L.indexOf(days) }], '', L.map((d) => D().stops.map((z) => (chance({ k: o.k, sd: o.sd, dist: z, up: r.up, days: d, close: q.close }) || { p: 0 }).p))); }
         why.textContent = q.guess ? `It moves about ${pc(o.sd)} a day: ${pc(far)} is ${far / o.sd < 0.75 ? 'less than a normal day' : far / o.sd < 1.5 ? 'about one normal day' : `about ${Math.round(far / o.sd)} normal days`}.` : `The stop is ${pc(r.dist)} ${r.up ? 'above' : 'below'} ${o.entry ? 'the entry' : 'the price'} (${num(o.from)}). It moves about ${pc(o.sd)} a day.`;
       }
-      draw(); { const now = live(o.id); if (r0.e > 0 && now > 0) s.appendChild(el('p', 'rm-p', `Normal in ${IN(o.k)}: ${about(now * (1 - r0.e))} to ${about(now * (1 + r0.e))} (now ${num(now)}).`)); }
-      const w = s.appendChild(el('div', 'vi-ls')); if (!o.times) { const b = w.appendChild(el('button', '', 'See it on the chart')); b.type = 'button'; b.addEventListener('click', () => toChart(o)); } if (!Q.map) { const m = w.appendChild(el('button', '', 'Compare all, also in 3D')); m.type = 'button'; m.addEventListener('click', () => map(o)); }
+      draw(); { const now = live(o.id) || (o.stop ? null : o.from); if (r0.e > 0 && now > 0) s.appendChild(el('p', 'rm-p', `Normal in ${IN(o.k)}: ${about(now * (1 - r0.e))} to ${about(now * (1 + r0.e))} (now ${num(now)}).`)); }
+      const w = s.appendChild(el('div', 'vi-ls')); if (!o.times) { const b = w.appendChild(el('button', '', 'See it on the chart')); b.type = 'button'; b.addEventListener('click', () => toChart(o)); } { const c = w.appendChild(el('button')), name = () => { c.textContent = cube ? 'See it as squares' : 'See it in 3D'; }; c.type = 'button'; c.className = 'rm-3d'; name(); c.addEventListener('click', () => { cube = !cube; name(); draw(); }); }
+      if (!Q.map) { const g = window.SRRoomMap.groupOf(o), m = w.appendChild(el('button', 'rm-cmp', `Compare: ${window.SRRoomMap.nameOf(g)}`)); m.type = 'button'; m.addEventListener('click', () => window.SRRoomMap.map(o, g)); }
       small(s, o);
     }, true);
   }
@@ -107,10 +118,10 @@
   }
 
   // the same sheet by a name (door.js, for Jarvis): an idea with a stop first, then what he holds, then the asset itself
-  function openFor(sym, inst) {
+  function openFor(sym, inst, how) {
     const U = String(sym || '').toUpperCase(), V = window.SRVi && window.SRVi.data ? window.SRVi.data() : null, x = ((V && V.ideas) || []).find((q) => String(q.sym).toUpperCase() === U && ofIdea(q)), h = window.SRGuide ? window.SRGuide.holdings().find((q) => String(q.ticker).toUpperCase() === U) : null;
-    const make = x ? () => ofIdea(x) : h ? () => ofHolding(h) : inst ? () => ({ id: +inst.id, sym: inst.symbol, name: inst.name, k: kindOf(inst.id), sd: swing(hist(inst.id)), from: live(inst.id), stop: null }) : null, o = make && make(); if (!o) return false;
-    if (o.sd > 0) open(o); else want([o.id], () => { const q = make(); if (q) open(q); }); return true;
+    const make = x ? () => ofIdea(x) : h ? () => ofHolding(h) : inst ? () => ofAsset(inst) : null, o = make && make(); if (!o) return false;
+    if (o.sd > 0) open(o, how); else want([o.id], () => { const q = make(); if (q) open(q, how); }); return true;
   }
 
   // ---- the band on the chart that is there already ----
@@ -122,76 +133,6 @@
     window.SRLive.show({ inst: { id: o.id, symbol: (r && r.s) || o.sym, name: (r && r.n) || o.name || '', exchange: '' }, mode: 'detail', frame: '1D', bars: [62, 13], look: true }); HIS.forEach((k, i) => { try { if (was[i] == null) L.removeItem(k); else L.setItem(k, was[i]); } catch (e) { /* as shown */ } });
   }
 
-  // ---- the map: movement a day and distance on the floor, how many of 100 two-week periods as the height ----
-  const VIEW = 'sr.roomView';   // (sr.roomFlat, builds 219 to 222: no longer read)
-  // three colours for three words: rarely, sometimes, often; within one the higher is a little lighter, so that the shape is seen
-  const ZC = { lo: [46, 158, 122], mid: [214, 168, 60], hi: [226, 92, 72] }, colOf = () => (p) => { const u = Math.max(0, Math.min(1, (p - 14) / 7)), v = Math.max(0, Math.min(1, (p - 49) / 7)), f = 0.84 + 0.24 * (p < 17.5 ? p / 17.5 : p <= 52.5 ? (p - 17.5) / 35 : (p - 52.5) / 47.5); return ZC.mid.map((m, i) => Math.min(255, Math.round((v > 0 ? m + (ZC.hi[i] - m) * v : ZC.lo[i] + (m - ZC.lo[i]) * u) * (u < 1 && u > 0 || v < 1 && v > 0 ? 0.96 : f)))); };
-  const isDark = () => { const c = getComputedStyle(document.body).getPropertyValue('--color-panel').trim() || getComputedStyle(document.body).backgroundColor, m = /#([0-9a-f]{6})/i.exec(c), v = m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) : (c.match(/\d+/g) || [0, 0, 0]).map(Number); return v[0] + v[1] + v[2] < 380; };
-  const yAt = (d) => { const S = D().stops; let j = 0; while (j + 2 < S.length && d > S[j + 1]) j++; return Math.max(0, Math.min(S.length - 1, j + (d - S[j]) / (S[j + 1] - S[j]))); };
-  // the dots: ideas with a stop, and what he holds, as if a stop stood `far` away when he has none
-  function dots(far) {
-    const O = [], V = window.SRVi && window.SRVi.data ? window.SRVi.data() : null, H = window.SRGuide ? window.SRGuide.holdings().filter((h) => h.value > 0 && h.ticker !== 'CASH') : [];
-    for (const x of (V && V.ideas) || []) { const o = ofIdea(x); if (o && o.sd > 0) O.push({ ...o, kind: 'idea', label: `${o.sym} ${window.SRVi.first ? window.SRVi.first(o.who) : ''}`.trim(), dist: Math.abs(o.stop / o.from - 1), up: o.stop > o.from }); }
-    const seen = new Set(); for (const h of H) { const o = ofHolding(h); if (!o || !(o.sd > 0) || !o.k || seen.has(o.sym)) continue; seen.add(o.sym); O.push({ ...o, kind: 'held', label: o.sym, dist: o.stop ? Math.abs(o.stop / o.from - 1) : far, up: o.stop ? o.stop > o.from : false, as: !o.stop }); }
-    return O.map((o) => ({ ...o, x: chance({ k: o.k, sd: o.sd, dist: o.dist, up: o.up, days: 10, close: o.close }) })).filter((o) => o.x);
-  }
-  function map(focus) {
-    if (!window.SRPlan) return; let far = 0.05, view = 'list', pick = focus ? focus.sym : ''; try { const v = localStorage.getItem(VIEW); if (v === '3d' || v === 'table') view = v; } catch (e) { /* the list */ }
-    const LEAD = { list: 'Hits in 100 two-week periods, by normal moves.', '3d': 'Higher and redder: the stop is hit more often.', table: 'Nearer stop or wilder price: hit more often.' };
-    window.SRPlan.sheet('How often is a stop hit by chance?', 'map-sheet', (s) => {
-      const seg = s.appendChild(el('div', 'vi-seg')), lead = s.appendChild(el('p', 'rm-p')), sl = slider(s, far, (f) => { far = f; draw(); }), box = s.appendChild(el('div', 'rm-map')), key = s.appendChild(el('div', 'rm-key')), say = s.appendChild(el('p', 'rm-say')); key.append(el('span', 'is-lo', 'rarely, under 20'), el('span', 'is-mid', 'sometimes'), el('span', 'is-hi', 'often, over 50')); say.setAttribute('aria-live', 'polite');
-      let V = null; const tell = (o) => { say.textContent = o ? `${o.label}: moves ${pc(o.sd)} a day. A stop ${pc(o.dist)} away is ${o.close ? 'passed' : 'hit'} ${times(o.x)}.` : view === 'table' ? 'Tap a name for its figures.' : 'Turn it with a finger. Tap a dot for its figures.'; };
-      const draw = () => { const P = dots(far); sl.hidden = view === 'table' || !P.some((o) => o.as); const p = P.find((o) => o.label === pick || o.sym === pick); say.hidden = view === 'list'; tell(p); V.set(P, p ? p.label : ''); };
-      const mode = () => { lead.textContent = LEAD[view]; box.replaceChildren(); V = (view === 'list' ? rows : view === 'table' ? table : solid)(box, (o) => { if (view === 'list') return open(o, { map: true, far }); pick = o ? o.label : ''; tell(o); return V.mark(pick); }, () => { view = 'list'; mode(); }); for (const b of seg.children) { const on = b.dataset.k === view; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on)); } draw(); };
-      for (const [k, n] of [['list', 'List'], ['3d', '3D map'], ['table', 'Table']]) { const b = seg.appendChild(el('button', '', n)); b.type = 'button'; b.dataset.k = k; b.addEventListener('click', () => { view = k; try { localStorage.setItem(VIEW, k); } catch (e) { /* now only */ } mode(); }); }
-      mode(); small(s, null, ['Map and table: large shares, stop below. List and dots: each by its own kind.']);
-      const J = window.SRVi && window.SRVi.data ? window.SRVi.data() : null, ids = [...((J && J.ideas) || []).filter((x) => x.id && x.stop > 0).map((x) => +x.id), ...(window.SRGuide && window.SRLive ? window.SRGuide.holdings().map((h) => (SRLive.liveOf(h) || {}).id) : [])]; want([...new Set(ids)], () => { if (box.isConnected) draw(); });
-    }, true);
-  }
-  // the list: what he holds, most often hit first, as if a stop stood where the slider says; then the ideas at their own stop
-  function rows(box, tap) {
-    const set = (L) => { box.replaceChildren(); const H = L.filter((o) => o.as).sort((a, b) => b.x.p - a.x.p || (a.sym < b.sym ? -1 : 1)), I = L.filter((o) => !o.as).sort((a, b) => b.x.p - a.x.p); if (!L.length) { box.appendChild(el('p', 'rm-p', 'Reading the last 20 days of what you hold.')); return; }
-      for (const [t, G] of [['What you hold', H], ['With a stop of their own', I]]) { if (!G.length) continue; if (H.length && I.length) box.appendChild(el('h4', 'rm-h', t)); for (const o of G) { const b = box.appendChild(el('button', 'rm-row')); b.type = 'button'; b.dataset.k = o.sym; const n = b.appendChild(el('span', 'rm-n')); n.append(el('b', '', o.sym), el('small', '', o.as ? o.name || '' : `${o.kind === 'idea' ? (window.SRVi.first ? window.SRVi.first(o.who) : '') + ', ' : ''}stop ${num(o.stop)}`)); const u = b.appendChild(el('i')).appendChild(el('u', 'is-' + ZONE(o.x))); u.style.width = Math.max(2, Math.min(100, o.x.p)) + '%'; b.appendChild(el('b', 'rm-v', many(o.x).replace('about ', '').replace('under ', '<').replace('over ', '>'))); b.setAttribute('aria-label', `${o.sym}: hit ${times(o.x)}`); b.addEventListener('click', () => tap(o)); } } };
-    return { set, mark() { /* a tap opens it */ } };
-  }
-  const PXI = [xAt(0.005), xAt(0.01), xAt(0.02), xAt(0.03), xAt(0.06)], ink = (c) => (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] > 140 ? '#14122a' : '#fff');
-  // flat: the same numbers as a coloured table, the dots as their names in its cells
-  function table(box, tap) {
-    const R = D(), T = R.down.big[1], col = colOf(isDark()), t = box.appendChild(el('table', 'rm-t')), cap = t.appendChild(el('caption', '', 'Across: stop away. Down: moves a day. In 100 two-week periods.')); cap.className = 'rm-cap'; const hr = t.appendChild(el('thead')).appendChild(el('tr')); hr.appendChild(el('th', '', 'a day')); for (const s of R.stops) hr.appendChild(el('th', '', Math.round(100 * s) + '%'));
-    const b = t.appendChild(el('tbody')), C = T.map((row, i) => { const tr = b.appendChild(el('tr')); tr.appendChild(el('th', '', (i ? '≥' + (100 * R.edges[i]).toFixed(1) : '<' + (100 * R.edges[1]).toFixed(1)) + '%')); return row.map((v) => { const td = tr.appendChild(el('td')), c = col(v); td.style.background = `rgb(${c})`; td.style.color = ink(c); td.appendChild(el('span', '', String(Math.round(v)))); return td; }); });
-    const names = box.appendChild(el('div', 'rm-names')); let P = [];
-    const mark = (l) => { for (const row of C) for (const td of row) td.classList.remove('is-on'); for (const q of names.children) q.classList.toggle('is-on', q.dataset.l === l); const o = P.find((z) => z.label === l); if (o) { const S = R.stops, j = S.reduce((a, v, i) => (Math.abs(v - o.dist) < Math.abs(S[a] - o.dist) ? i : a), 0); C[rowOf(o.sd)][j].classList.add('is-on'); } };
-    return { mark, set(L, on) { P = L; names.replaceChildren(); for (const o of L) { const q = names.appendChild(el('button', o.kind === 'idea' ? 'is-idea' : '', o.label)); q.type = 'button'; q.dataset.l = o.label; q.addEventListener('click', () => tap(o)); } mark(on); } };
-  }
-  // 3D: drawn on a plain canvas, the furthest squares first; one finger turns it
-  function solid(box, tap, slow) {
-    const cv = box.appendChild(el('canvas', 'rm-cv')), x = cv.getContext('2d'), T = D().down.big[1], N = T.length - 1, M = T[0].length - 1, dark = isDark(), col = colOf(dark), W = () => box.clientWidth || 340, H = () => Math.min(420, Math.max(290, Math.round(W() * 0.92)));
-    let yaw = -0.62, tilt = 0.52, P = [], on = '', spots = [], frame = 0, cost = []; cv.tabIndex = 0; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'A map: calm prices and far stops low, wild prices and near stops high. The list and the table have the numbers.');
-    const at = (i, j) => { const a = Math.min(N - 1, Math.floor(i)), b = Math.min(M - 1, Math.floor(j)), u = i - a, v = j - b; return T[a][b] * (1 - u) * (1 - v) + T[a + 1][b] * u * (1 - v) + T[a][b + 1] * (1 - u) * v + T[a + 1][b + 1] * u * v; };
-    const pro = (i, j, p) => { const X = i / N - 0.5, Y = 0.5 - j / M, Z = p / 100 - 0.42, c = Math.cos(yaw), s = Math.sin(yaw), a = X * c - Y * s, b = X * s + Y * c, k = 1 / (1 + 0.22 * b), w = Math.min(W(), H() * 1.08) * 0.66, up = Math.cos(tilt) * Z * 0.86 + Math.sin(tilt) * b; return [W() / 2 + a * w * k, H() * 0.4 - up * w * k, b]; };
-    function paint() {
-      frame = 0; const t0 = performance.now(), r = Math.min(3, window.devicePixelRatio || 1), w = W(), h = H(); if (cv.width !== Math.round(w * r) || cv.height !== Math.round(h * r)) { cv.width = Math.round(w * r); cv.height = Math.round(h * r); cv.style.height = h + 'px'; } x.setTransform(r, 0, 0, r, 0, 0); x.clearRect(0, 0, w, h);
-      const fg = dark ? '#e9e9f2' : '#1d1b2e', mu = dark ? '#9a9ab0' : '#6a6880', K = 5, Q = []; x.lineWidth = 1; x.strokeStyle = dark ? 'rgba(255,255,255,.13)' : 'rgba(0,0,0,.14)'; x.beginPath(); for (const i of PXI) { const a = pro(i, 0, 0), b = pro(i, M, 0); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); } for (let j = 0; j <= M; j++) { const a = pro(0, j, 0), b = pro(N, j, 0); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); } x.stroke();
-      for (let i = 0; i < N * K; i++) for (let j = 0; j < M * K; j++) { const a = i / K, b = j / K, d = 1 / K, c = [[a, b], [a + d, b], [a + d, b + d], [a, b + d]].map(([u, v]) => pro(u, v, at(u, v))); Q.push([c.reduce((q, z) => q + z[2], 0), c, at(a + d / 2, b + d / 2)]); }
-      Q.sort((a, b) => b[0] - a[0]); for (const [, c, p] of Q) { const k = `rgb(${col(p)})`; x.fillStyle = k; x.strokeStyle = k; x.beginPath(); c.forEach((z, i) => (i ? x.lineTo(z[0], z[1]) : x.moveTo(z[0], z[1]))); x.closePath(); x.fill(); x.stroke(); }
-      x.strokeStyle = dark ? 'rgba(10,10,22,.35)' : 'rgba(255,255,255,.55)'; x.lineWidth = 0.8; for (let i = 0; i <= N; i++) { x.beginPath(); for (let j = 0; j <= M * K; j++) { const z = pro(i, j / K, at(i, j / K)); if (j) x.lineTo(z[0], z[1]); else x.moveTo(z[0], z[1]); } x.stroke(); } for (let j = 0; j <= M; j++) { x.beginPath(); for (let i = 0; i <= N * K; i++) { const z = pro(i / K, j, at(i / K, j)); if (i) x.lineTo(z[0], z[1]); else x.moveTo(z[0], z[1]); } x.stroke(); }
-      // the words on the floor's near edges, and the height
-      x.textAlign = 'center'; const front = pro(0, 0, 0)[2] + pro(N, 0, 0)[2] < pro(0, M, 0)[2] + pro(N, M, 0)[2] ? -0.55 : M + 0.55, side = pro(0, 0, 0)[2] + pro(0, M, 0)[2] < pro(N, 0, 0)[2] + pro(N, M, 0)[2] ? -0.8 : N + 0.8, had = [];
-      const put = (t, i, j) => { const z = pro(i, j, 0), q = x.measureText(t).width / 2 + 4, a = Math.max(q, Math.min(w - q, z[0])), c = Math.min(h - 6, z[1] + 5); if (had.some((o) => Math.abs(o[0] - a) < o[2] + q && Math.abs(o[1] - c) < 14)) return; had.push([a, c, q]); x.fillText(t, a, c); };   // the names of the two sides first; a figure that would touch another is left out
-      x.fillStyle = fg; x.font = '650 13px Archivo, system-ui, sans-serif'; const F2 = front < 0 ? front - 0.35 : front + 0.35, S2 = side < 0 ? side - 0.7 : side + 0.7; put('calm price', 1.1, F2); put('wild price', N - 1.1, F2); put('near stop', S2, 0.7); put('far stop', S2, M - 0.7);
-      for (const [t, i, j] of [['often hit', N - 1.3, 0.75], ['rarely hit', 1.3, M - 1]]) { const z = pro(i, j, at(i, j)), q = x.measureText(t).width / 2 + 4; x.fillStyle = '#fff'; x.strokeStyle = 'rgba(0,0,0,.45)'; x.lineWidth = 3; x.lineJoin = 'round'; const a = Math.max(q, Math.min(w - q, z[0])); x.strokeText(t, a, z[1]); x.fillText(t, a, z[1]); }
-      // the dots on their stems, the nearest last; a name is left out where it would cover another
-      spots = P.map((o) => { const i = xAt(o.sd), j = yAt(o.dist), a = pro(i, j, 0), b = pro(i, j, Math.max(o.x.p, at(i, j))); return { o, a, b, z: b[2] }; }).sort((p, q) => (p.o.label === on) - (q.o.label === on) || q.z - p.z); const taken = spots.map((q) => [q.b[0] - 6, q.b[1] - 18, 12, 12]); x.font = '600 12px Archivo, system-ui, sans-serif'; x.textAlign = 'left';
-      for (const q of spots) { const y = q.b[1] - 12, me = q.o.label === on; x.strokeStyle = fg; x.lineWidth = me ? 1.6 : 1; x.beginPath(); x.moveTo(q.b[0], q.b[1]); x.lineTo(q.b[0], y); x.stroke(); x.beginPath(); x.arc(q.b[0], y, me ? 6.5 : 4.5, 0, 7); x.fillStyle = q.o.kind === 'idea' ? '#a99bff' : '#ffffff'; x.fill(); x.strokeStyle = '#14122a'; x.lineWidth = 1.8; x.stroke(); q.y = y; }
-      for (const q of [...spots].reverse()) { const tw = x.measureText(q.o.label).width, me = q.o.label === on; for (const [dx, dy] of [[9, 4], [-tw - 9, 4], [-tw / 2, -11], [9, -9], [-tw - 9, -9], [9, 17]]) { const b = [q.b[0] + dx, q.y + dy - 11, tw, 14]; if (b[0] < 2 || b[0] + tw > w - 2 || b[1] < 2) continue; if (taken.some((t) => b[0] < t[0] + t[2] + 3 && t[0] < b[0] + b[2] + 3 && b[1] < t[1] + t[3] && t[1] < b[1] + b[3])) continue; taken.push(b); x.lineWidth = 3.5; x.lineJoin = 'round'; x.strokeStyle = dark ? 'rgba(10,10,20,.88)' : 'rgba(255,255,255,.92)'; x.strokeText(q.o.label, b[0], b[1] + 11); x.fillStyle = me ? (dark ? '#fff' : '#000') : fg; x.fillText(q.o.label, b[0], b[1] + 11); q.named = true; break; } }
-      cost.push(performance.now() - t0); if (cost.length === 8 && cost.slice(3).sort((a, b) => a - b)[2] > 90 && slow) slow();   // a slow phone: the flat view
-    }
-    const again = () => { if (!frame) frame = requestAnimationFrame(paint); }; let d = null;
-    cv.addEventListener('pointerdown', (e) => { d = { x: e.clientX, y: e.clientY, yaw, tilt, far: 0 }; if (cv.setPointerCapture) { try { cv.setPointerCapture(e.pointerId); } catch (q) { /* a pointer of a test */ } } });
-    cv.addEventListener('pointermove', (e) => { if (!d) return; const a = e.clientX - d.x, b = e.clientY - d.y; d.far = Math.max(d.far, Math.hypot(a, b)); yaw = d.yaw + a * 0.009; tilt = Math.max(0.15, Math.min(1.25, d.tilt + b * 0.006)); again(); });
-    cv.addEventListener('pointerup', (e) => { if (d && d.far < 7) { const r = cv.getBoundingClientRect(), a = e.clientX - r.left, b = e.clientY - r.top, q = spots.map((s) => [Math.hypot(s.b[0] - a, s.y - b), s.o]).sort((m, n) => m[0] - n[0])[0]; tap(q && q[0] < 34 ? q[1] : null); } d = null; }); cv.addEventListener('pointercancel', () => { d = null; });
-    cv.addEventListener('keydown', (e) => { const k = { ArrowLeft: [-0.15, 0], ArrowRight: [0.15, 0], ArrowUp: [0, 0.08], ArrowDown: [0, -0.08] }[e.key]; if (!k) return; e.preventDefault(); yaw += k[0]; tilt = Math.max(0.15, Math.min(1.25, tilt + k[1])); again(); });
-    if (window.ResizeObserver) new ResizeObserver(again).observe(box); return { set(L, l) { P = L; on = l; again(); }, mark(l) { on = l; again(); }, _state: () => ({ yaw, tilt, spots: spots.map((s) => ({ l: s.o.label, x: s.b[0], y: s.y, named: !!s.named })), cost }) };
-  }
-  window.SRRoom = { swing, rowOf, chance, usual, five, many, times, word, SAY, kindOf, read, ofIdea, ofHolding, idea, holding, open, openFor, map, band, off: () => shown.clear(), dots, xAt, yAt, last: () => last, _shown: shown };
+  window.SRRoom = { swing, rowOf, chance, usual, five, many, times, word, SAY, kindOf, kindIn, read, ofIdea, ofHolding, ofAsset, idea, holding, asset, open, openFor, band, off: () => shown.clear(), xAt, last: () => last, _shown: shown, map: (f, g, v) => window.SRRoomMap.map(f, g, v), dots: (far) => window.SRRoomMap.yours(far),
+    _h: { el, pc, num, D, slider, small, ZONE, want, live } };   // for roommap.js
 })();
